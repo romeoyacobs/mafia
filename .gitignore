@@ -1,0 +1,5 @@
+# Made by make-video.js: large, and can be recorded again
+video/
+video-frames/
+# Backups saved from the app hold club data
+coldborn-mafia-*.json
