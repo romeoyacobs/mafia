@@ -38,6 +38,20 @@ test('tie: debate, revote, then majority vote to remove all', () => {
   E.apply(h, { t: 'raise', n: 6 }); E.apply(h, { t: 'next' }); assert.equal(E.alive(h).length, 8); assert.deepEqual(h.queue, [5, 6]);
 });
 test('revote can settle a tie', () => { const g = G(); tie(g); g.next(2); g.votes({ 5: [1, 2, 3, 4, 6, 7] }); assert(!E.seat(g.s, 5).alive); assert.equal(g.s.phase, 'lastword'); });
+test('an empty chair can be shot, even by the last mafia player: always a miss', () => {
+  const g = G(); g.day(); g.night(5); g.next(2); g.f('kick', { n: 2 }); g.f('kick', { n: 3 }); while (g.s.phase !== 'mafia') g.next();
+  const left = E.alive(g.s).length, was = JSON.stringify(E.seat(g.s, 5).out); assert.equal(E.alive(g.s).filter(x => E.isBlack(x.role)).length, 1);
+  assert(!g.f('shot', { n: 11 })); assert(g.f('shot', { n: 5 })); g.next(3); assert.equal(E.alive(g.s).length, left); assert.equal(g.s.days[1].night.killed, null); assert.equal(JSON.stringify(E.seat(g.s, 5).out), was); assert.equal(g.s.phase, 'speech');
+});
+test('v 3 opens at night: the mafia meets, the sheriff waves, then day 1', () => {
+  const s = E.start(seats, 3), f = (t, x = {}) => E.apply(s, { t, ...x }); assert.equal(s.phase, 'meet'); assert(E.isNight(s) && E.opening(s)); assert.deepEqual([E.TIME.meet, E.TIME.wave], [60, 10]);
+  assert(!f('shot', { n: 5 }) && !f('check', { n: 5 }) && !f('nom', { n: 5 }) && !f('skip')); f('foul', { n: 6 }); f('foul', { n: 6 }); f('foul', { n: 6 }); assert.equal(E.seat(s, 6).muteDay, 1); assert.equal(s.log[0].day, 0);
+  f('next'); assert.equal(s.phase, 'wave'); f('next'); assert.deepEqual([s.phase, s.day, E.speaker(s)], ['speech', 1, 1]);
+  const old = Array(10).fill({ t: 'next' }); assert.equal(E.replay(seats, old, 2).phase, 'mafia'); assert.equal(E.replay(seats, [{ t: 'next' }, { t: 'next' }, ...old], 3).phase, 'mafia');
+});
+test('the don and the sheriff may check themselves', () => {
+  const g = G(); g.day(); g.next(); const don = E.holder(g.s, 'don').n, sh = E.holder(g.s, 'sheriff').n; assert(g.f('check', { n: don })); g.next(); assert(g.f('check', { n: sh })); assert.deepEqual([g.s.days[0].night.don, g.s.days[0].night.sheriff], [don, sh]);
+});
 test('split shots or a silent shooter miss', () => {
   const g = G(); g.day(); g.f('shot', { n: 5 }); g.f('shot', { by: 2, n: 6 }); g.next(3); assert.equal(E.alive(g.s).length, 10);
   g.day(); g.f('shot', { by: 1, n: 5 }); g.f('shot', { by: 2, n: 5 }); g.next(3); assert.equal(E.alive(g.s).length, 10);
@@ -85,7 +99,7 @@ test('after the result or at night the next votes go: two removals, two days', (
   g = G(); g.day(); g.night(5); g.f('kick', { n: 9 }); assert.deepEqual(g.s.off, [2]); // the morning belongs to the new day
 });
 test('removed before the shot: a miss and no vote; after it: killed too and the vote stands', () => {
-  let g = G(); g.day(); g.f('kick', { n: 5 }); assert(!g.f('shot', { n: 5 })); g.next(3); assert.deepEqual([g.s.days[0].night.killed, g.s.off], [null, [2]]);
+  let g = G(); g.day(); g.f('kick', { n: 5 }); assert(g.f('shot', { n: 5 })); g.next(3); assert.deepEqual([g.s.days[0].night.killed, g.s.off, E.seat(g.s, 5).out.how], [null, [2], 'kick']); // the chair is empty by then
   for (const k of [0, 1, 2]) { g = G(); g.day(); g.f('shot', { n: 5 }); g.next(k); g.f('kick', { n: 5 }); g.next(3 - k); assert.deepEqual([g.s.phase, g.s.day, g.s.days[0].night.killed, g.s.off], ['speech', 2, 5, []]); }
   g = G(); g.day(); g.f('shot', { n: 5 }); g.f('kick', { n: 2 }); g.next(3); assert.equal(E.seat(g.s, 5).out.how, 'killed');
   g = G(); g.day(); g.f('shot', { n: 5 }); g.f('shot', { by: 2, n: 6 }); g.next(); g.f('kick', { n: 2 }); g.next(2); assert.equal(g.s.days[0].night.killed, null); // shots already fired stay as they were

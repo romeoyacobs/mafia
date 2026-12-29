@@ -11,7 +11,7 @@ const GUIDE = {
     ['seat', 'Seating', `<ul>
       <li><b>Players.</b> Tap a seat and type part of a nickname. Players checked in today come first. A nickname that isn’t in the list creates a new player when the game starts.</li>
       <li>[[same]] fills the seats from the last saved game. [[shuffle]] mixes the seats.</li>
-      <li><b>Roles.</b> A game has 6 citizens, 1 sheriff, 2 mafia and 1 don. Tap a role to give it, tap it again to clear it. If the role is already taken, the two seats swap roles and a message says which other seat changed.</li>
+      <li><b>Roles.</b> A game has 6 citizens, 1 sheriff, 2 mafia and 1 don. Tap a role to give it, tap it again to clear it. Once a role is full, it turns gray on the other seats. To move it, first clear it from the seat that has it.</li>
       <li>[[deal]] gives out all roles at random. [[rest]] makes everyone without a role a citizen.</li>
       <li><b>Host.</b> Choose from the list or add a new one with [[otherHost]]. The host can’t also play.</li>
       <li>The line under [[start]] says what is still missing. The game can’t start with an empty seat, a missing role, the same player twice or a banned player.</li></ul>`],
@@ -41,9 +41,10 @@ const GUIDE = {
       <li>Whoever is voted out gets a last minute.</li>
       <li>[[skip]] in [[menu]] ends the day without a vote.</li></ul>`],
     ['night', 'Night', `<ul>
-      <li>The screen turns dark and nothing sounds, so the table can’t hear who is awake.</li>
-      <li><b>Mafia.</b> Under [[allShoot]], tap the target. It gets one gun for each shooter. If the shots differ, open [[differ]] and set each one. A kill needs every living mafia player to shoot the same seat; otherwise it’s a miss.</li>
-      <li><b>Don and sheriff.</b> Tap the number they check: the card shows the answer. One check a night, and it can’t be changed: if you tapped the wrong number, press [[undo]]. They have 20 seconds. If the player is out, still call the role and wait.</li>
+      <li><b>Night 0.</b> The game opens at night. The mafia has 1 minute to meet and plan while everyone else sleeps. Then the mafia sleeps too, and the sheriff has 10 seconds to wave to you, so you know they understood their role. Nobody shoots or checks. Day 1 comes next.</li>
+      <li>From then on each night follows the day with the same number. The screen turns dark, and votes and results stay silent; only the timer beeps.</li>
+      <li><b>Mafia.</b> Under [[allShoot]], tap the target. It gets one gun for each shooter. If the shots differ, open [[differ]] and set each one. A kill needs every living mafia player to shoot the same seat; otherwise it’s a miss. The mafia may also shoot an empty chair (a crossed-out number) to miss on purpose, even with one shooter left. A player who doesn’t shoot at all needs no tap: leave them without a target. If nobody shoots, just go on.</li>
+      <li><b>Don and sheriff.</b> Tap the number they check: the card shows the answer. They may check themselves too. One check a night, and it can’t be changed: if you tapped the wrong number, press [[undo]]. They have 20 seconds. If they don’t wake up or don’t check anyone, go on without tapping a number. If the player is out, still call the role and wait.</li>
       <li>In the morning the app shows who was killed. That player gets a last minute.</li>
       <li><b>Best guess.</b> A player killed on night 1 names three suspects in 20 seconds, if nobody left the table earlier. Only a citizen or the sheriff gets points for it.</li>
       <li>[[hide]] in [[menu]] hides roles, shots and checks while others can see the screen.</li></ul>`],
@@ -54,7 +55,7 @@ const GUIDE = {
       <table><thead><tr><th>For</th><th>Points</th></tr></thead><tbody><tr><td>[[win]]</td><td>{win}</td></tr><tr><td>[[lose]]</td><td>{lose}</td></tr><tr><td>[[best1]]</td><td>{best1}</td></tr><tr><td>[[best2]]</td><td>{best2}</td></tr><tr><td>[[best3]]</td><td>{best3}</td></tr><tr><td>[[kick]]</td><td>−{kick}</td></tr></tbody></table>
       <p>You can change these values in [[rules]]. [[discard]] in [[menu]] throws the unfinished game away.</p>`],
     ['history', 'Saved games', `<ul>
-      <li>[[history]] lists evenings. Open one to see its awards and games; open a game to see points, the full protocol and every step.</li>
+      <li>[[history]] lists evenings by month, each on its own card. Open one to see its awards, its games in the order they were played and its three rarest new achievements; “Show all” opens the rest. Open a game to see points, the full protocol and every step.</li>
       <li>[[editGame]] lets you change bonuses, penalties, the host and the season, or delete the game.</li>
       <li>[[shareTitle]] makes a picture of the evening with its results, awards and top players. Download it or send it straight from your phone. A season has the same button.</li>
       <li>Games brought in from iMafia have results only, without votes, checks or fouls.</li></ul>`],
@@ -108,7 +109,7 @@ const GUIDE = {
     ['seat', 'Розсадка', `<ul>
       <li><b>Гравці.</b> Торкніться місця й почніть вводити нікнейм. Першими йдуть ті, кого сьогодні відмічено. Якщо такого нікнейма немає, новий гравець створиться на початку гри.</li>
       <li>[[same]] розсаджує гравців з останньої збереженої гри. [[shuffle]] перемішує місця.</li>
-      <li><b>Ролі.</b> У грі 6 мирних, 1 шериф, 2 мафії та 1 дон. Торкніться ролі, щоб призначити її, і ще раз, щоб зняти. Якщо роль уже зайнята, два місця міняються ролями, а повідомлення каже, яке ще місце змінилося.</li>
+      <li><b>Ролі.</b> У грі 6 мирних, 1 шериф, 2 мафії та 1 дон. Торкніться ролі, щоб призначити її, і ще раз, щоб зняти. Коли роль уже розібрано, на інших місцях вона стає сірою. Щоб передати її, спершу зніміть її з місця, де вона стоїть.</li>
       <li>[[deal]] роздає всі ролі навмання. [[rest]] робить мирними всіх, хто ще без ролі.</li>
       <li><b>Ведучий.</b> Оберіть зі списку або додайте нового через [[otherHost]]. Ведучий не може одночасно грати.</li>
       <li>Рядок під кнопкою [[start]] показує, чого бракує. Гра не почнеться, якщо є порожнє місце, не роздано роль, гравець сидить двічі або має бан.</li></ul>`],
@@ -138,9 +139,10 @@ const GUIDE = {
       <li>Той, кого вигнали, має останню хвилину.</li>
       <li>[[skip]] у розділі [[menu]] завершує день без голосування.</li></ul>`],
     ['night', 'Ніч', `<ul>
-      <li>Екран темніє, і жодних звуків немає, щоб стіл не почув, хто прокинувся.</li>
-      <li><b>Мафія.</b> У блоці [[allShoot]] торкніться цілі. На ній з’явиться по одному пістолету за кожного стрільця. Якщо постріли різні, відкрийте [[differ]] і вкажіть кожен. Для вбивства вся жива мафія має стріляти в одне місце, інакше промах.</li>
-      <li><b>Дон і шериф.</b> Торкніться номера, який вони перевіряють: картка покаже відповідь. Перевірка одна за ніч, і змінити її не можна: якщо натиснули не той номер, натисніть [[undo]]. Вони мають 20 секунд. Якщо гравець вибув, усе одно оголосіть роль і зачекайте.</li>
+      <li><b>Ніч 0.</b> Гра починається вночі. Мафія має 1 хвилину, щоб познайомитися й скласти план, поки всі інші сплять. Потім мафія теж засинає, а шериф має 10 секунд, щоб помахати вам рукою: так ви знаєте, що він зрозумів свою роль. Ніхто не стріляє й не перевіряє. Після цього настає день 1.</li>
+      <li>Далі кожна ніч іде після дня з тим самим номером. Екран темніє, голосування й результати не звучать, пищить лише таймер.</li>
+      <li><b>Мафія.</b> У блоці [[allShoot]] торкніться цілі. На ній з’явиться по одному пістолету за кожного стрільця. Якщо постріли різні, відкрийте [[differ]] і вкажіть кожен. Для вбивства вся жива мафія має стріляти в одне місце, інакше промах. Мафія може також вистрілити в порожній стілець (закреслений номер), щоб навмисно промахнутися, навіть якщо стрілець лишився один. Якщо гравець узагалі не стріляє, нічого не натискайте: залиште його без цілі. Якщо не стріляє ніхто, просто йдіть далі.</li>
+      <li><b>Дон і шериф.</b> Торкніться номера, який вони перевіряють: картка покаже відповідь. Перевірити можна й себе. Перевірка одна за ніч, і змінити її не можна: якщо натиснули не той номер, натисніть [[undo]]. Вони мають 20 секунд. Якщо вони не прокинулися або нікого не перевіряють, ідіть далі, не натискаючи номера. Якщо гравець вибув, усе одно оголосіть роль і зачекайте.</li>
       <li>Уранці застосунок показує, кого вбито. Цей гравець має останню хвилину.</li>
       <li><b>Кращий хід.</b> Гравець, убитий у ніч 1, за 20 секунд називає трьох підозрюваних, якщо раніше ніхто не вибув. Бали за це отримує лише мирний або шериф.</li>
       <li>[[hide]] у розділі [[menu]] ховає ролі, постріли й перевірки, коли екран бачать інші.</li></ul>`],
@@ -151,7 +153,7 @@ const GUIDE = {
       <table><thead><tr><th>За що</th><th>Бали</th></tr></thead><tbody><tr><td>[[win]]</td><td>{win}</td></tr><tr><td>[[lose]]</td><td>{lose}</td></tr><tr><td>[[best1]]</td><td>{best1}</td></tr><tr><td>[[best2]]</td><td>{best2}</td></tr><tr><td>[[best3]]</td><td>{best3}</td></tr><tr><td>[[kick]]</td><td>−{kick}</td></tr></tbody></table>
       <p>Ці значення можна змінити в розділі [[rules]]. [[discard]] у розділі [[menu]] видаляє незакінчену гру.</p>`],
     ['history', 'Збережені ігри', `<ul>
-      <li>[[history]] показує вечори. Відкрийте вечір, щоб побачити нагороди й ігри, а гру — щоб побачити бали, повний протокол і всі події.</li>
+      <li>[[history]] показує вечори за місяцями, кожен на окремій картці. Відкрийте вечір, щоб побачити його нагороди, ігри в порядку проведення та три найрідкісніші нові досягнення; решту відкриває «Показати всі». Відкрийте гру, щоб побачити бали, повний протокол і всі події.</li>
       <li>[[editGame]] дає змінити бонуси, штрафи, ведучого й сезон або видалити гру.</li>
       <li>[[shareTitle]] створює зображення вечора з результатами, нагородами й найкращими гравцями. Завантажте його або надішліть просто з телефона. Така сама кнопка є в сезоні.</li>
       <li>В ігор з iMafia є лише результати, без голосувань, перевірок і фолів.</li></ul>`],
@@ -199,7 +201,7 @@ const GUIDE = {
 // Pictures by section: [file, width, height, moving, [English, Ukrainian] caption]. make-guide-images.js draws them from the real app.
 const PICS = {
   start: [['table', 1180, 640, false, ['The table during a game: seats around, the current step in the middle', 'Стіл під час гри: місця навколо, поточний крок посередині']]],
-  seat: [['seat', 900, 560, true, ['Choose a player, give a role, swap two roles', 'Оберіть гравця, призначте роль, поміняйте дві ролі місцями']]],
+  seat: [['seat', 900, 560, true, ['Choose a player and give roles: a full role turns gray', 'Оберіть гравця та призначте ролі: розібрана роль стає сірою']]],
   day: [['day', 940, 560, true, ['The speaker puts a player on vote, then the next one speaks', 'Гравець виставляє кандидата, потім говорить наступний']]],
   fouls: [['fouls', 940, 560, true, ['A foul, a technical foul and a removal', 'Фол, технічний фол і видалення']]],
   vote: [['vote', 940, 560, true, ['From the list of candidates to the result', 'Від оголошення кандидатів до результату']]],

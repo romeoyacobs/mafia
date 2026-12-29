@@ -66,7 +66,7 @@ T('a viewer sees results but cannot change anything', async () => {
   const p = await open({ live: played({ live: running() }), viewer: true });
   assert(!(await p.all('#tabs a')).includes('Game')); await p.go('game'); assert.equal(await p.text('h1'), 'Rating');
   await p.go('rules'); assert(!await p.has('[data-form=cfg]')); assert(!await p.has('#b-load'));
-  await p.go('attendance'); assert(!await p.has('#check')); await p.go('history'); await p.click('.list .list .game'); assert(!await p.has('[data-act=editGame]'));
+  await p.go('attendance'); assert(!await p.has('#check')); await p.go('history'); await p.click('.match .game'); assert(!await p.has('[data-act=editGame]'));
   await p.go('players'); await p.click('.people [data-act=player]'); assert(!await p.has('[data-form=ban]')); await p.close();
 });
 T('the local copy loads data.js once, and later versions only add what is missing', async () => {
@@ -80,13 +80,13 @@ T('the local copy loads data.js once, and later versions only add what is missin
 });
 
 /* ---------- Seating ---------- */
-T('seating: roles keep to 6-1-2-1 and swap when full', async () => {
-  const p = await open({ live: played() }); await cast(p); assert.equal(await roles(p), 'dmmscccccc');
-  await p.click('#role-1-don'); assert.equal(await roles(p), 'mdmscccccc'); assert.equal(await p.toast(), 'Seat 1 is now: Mafia');
-  await p.click('#role-5-sheriff'); assert.equal(await roles(p), 'mdmccscccc');
-  await p.click('#role-5-sheriff'); assert.equal(await roles(p), 'mdmcc-cccc'); // the second tap clears
-  await p.click('#role-5-don'); assert.equal(await roles(p), 'm-mccdcccc'); assert.equal(await p.toast(), 'Seat 2 needs a role');
-  assert.equal(await p.eval(() => document.querySelectorAll('.seg button:disabled').length), 0);
+T('seating: a full role is grayed out on the other seats until it is cleared', async () => {
+  const p = await open({ live: played() }), off = () => p.eval(() => [...document.querySelectorAll('.seg button:disabled')].map(b => b.id.slice(5)));
+  eq(await off(), []); await p.click('#role-0-mafia'); eq(await off(), []); await p.click('#role-1-mafia');
+  eq(await off(), [2, 3, 4, 5, 6, 7, 8, 9].map(i => i + '-mafia')); // no third mafia, the two chosen stay on
+  await p.click('#role-2-don'); await p.click('#role-3-sheriff'); await p.click('#rest'); assert.equal(await roles(p), 'mmdscccccc'); assert.equal((await off()).length, 30); // a complete table: only the chosen ones can be tapped
+  await p.click('#role-2-don'); await p.click('#role-0-mafia'); assert.equal(await roles(p), '-m-scccccc'); assert(!(await off()).some(x => /don|mafia/.test(x)));
+  await p.click('#role-0-don'); await p.click('#role-2-mafia'); assert.equal(await roles(p), 'dmmscccccc'); // moved by clearing first
   for (let i = 0; i < 5; i++) { await p.click('#deal'); assert.equal([...await roles(p)].sort().join(''), 'ccccccdmms'); }
   await p.close();
 });
@@ -103,7 +103,7 @@ T('seating: search, keyboard, new players, doubles and the host', async () => {
   await p.type('#g-host', '+'); await p.eval(() => { document.getElementById('ask-text').value = 'Cosmo'; }); await p.yes(); assert.equal(await p.eval(() => document.getElementById('g-host').value), 'Cosmo');
   await p.type('#g-host', '+'); await p.click('#ask-no'); assert.equal(await p.eval(() => document.getElementById('g-host').value), 'Cosmo');
   await p.type('#g-date', '2026-02-03'); await p.eval(() => document.activeElement.blur()); await p.click('#start');
-  const d = await p.db(), l = d.live.current; eq([l.host, l.date, l.v, l.seats.length, d.club.hosts.names], ['Cosmo', '2026-02-03', 2, 10, ['Belka', 'Argus', 'Cosmo']]);
+  const d = await p.db(), l = d.live.current; eq([l.host, l.date, l.v, l.seats.length, d.club.hosts.names], ['Cosmo', '2026-02-03', 3, 10, ['Belka', 'Argus', 'Cosmo']]);
   assert(Object.values(d.players).some(x => x.name === 'Newbie')); await p.close();
 });
 T('seating: last game, shuffle, clear with a question, banned players', async () => {
@@ -120,6 +120,8 @@ T('a half-filled table survives closing the page', async () => { const p = await
 /* ---------- The game ---------- */
 for (const kind of ['live', 'data']) T(`a whole game from seating to history (${kind === 'live' ? 'live app' : 'local copy'})`, async () => {
   const p = await open({ [kind]: played() }); await fill(p); await cast(p); await p.type('#g-host', 'Belka'); await p.click('#start');
+  assert.match(await console_(p), /Night 0.*The mafia meets.*1 Ann.*2 Bob.*3 Cat/); assert.equal(await p.text('#time'), '60'); assert(await p.eval(() => document.documentElement.classList.contains('nite'))); await p.next();
+  assert.match(await console_(p), /Night 0.*Sheriff, wave to me.*4 Dan/); assert.match(await p.text('#time'), /^(10|9)$/); await p.next();
   assert.match(await console_(p), /Day 1.*1 Ann/); await p.click('#nom-5'); await p.next(); await p.click('#nom-6'); await p.next(9);
   assert.match(await console_(p), /2 candidates.*5 Eve.*by 1.*6 Fox.*by 2.*Start the vote/); await p.next();
   for (const n of [1, 2, 3, 4, 7, 8]) await p.click('#vote-' + n); assert.equal(await p.text('.big-n'), '6'); await p.next(); assert.equal(await p.text('.big-n'), '4'); await p.next();
@@ -131,8 +133,8 @@ for (const kind of ['live', 'data']) T(`a whole game from seating to history (${
   assert.match(await console_(p), /Night 2/); await p.click('#shot-8'); await p.next(3); assert.match(await console_(p), /Night 2.*Killed in the night.*8.*Hal/); await p.next(); // 3 mafia against 3
   assert.match(await console_(p), /Last minute.*mafia wins/i); await p.next(); assert.match(await p.text('.verdict'), /Mafia wins/);
   await p.type('#bonus-1', '0.6'); assert.equal(await p.text('#total-1'), '2.6'); await p.type('#pen-4', '0.4'); await p.eval(() => document.activeElement.blur()); await wait(450); await p.click('#save');
-  const d = await p.db(), g = Object.values(d.games).find(x => x.host === 'Belka'); assert(!d.live.current); eq([g.winner, g.season, g.v, g.rows[0].total, g.rows[3].total], ['black', 's1', 2, 2.6, .6]);
-  assert.equal(await p.text('h1'), 'History'); await p.click('.list .list .game'); const det = await p.text('.detail .detail'); assert.match(det, /5, put up by player 1/); assert.match(det, /Against 6: 9, 10|Against 6: 5, 6, 9, 10/); assert.match(det, /At 7: 1, 2, 3/); assert(!det.includes('←'));
+  const d = await p.db(), g = Object.values(d.games).find(x => x.host === 'Belka'); assert(!d.live.current); eq([g.winner, g.season, g.v, g.rows[0].total, g.rows[3].total], ['black', 's1', 3, 2.6, .6]);
+  assert.equal(await p.text('h1'), 'History'); await p.click('.match .game'); const det = await p.text('.match .detail'); assert.match(det, /5, put up by player 1/); assert.match(det, /Against 6: 9, 10|Against 6: 5, 6, 9, 10/); assert.match(det, /At 7: 1, 2, 3/); assert(!det.includes('←'));
   await p.go('rating'); assert.match(await p.text('.rating'), /Ann/); await p.close();
 });
 T('nominations: one each, final, only Undo takes them back', async () => {
@@ -173,11 +175,26 @@ T('skipping the vote, hiding roles, and undo back through result screens', async
   await p.click('#skip'); assert.match(await console_(p), /Day ended without a vote/); await p.next(3); assert.match(await console_(p), /Nobody died/); await p.next(); assert.match(await console_(p), /Speech/);
   await p.click('#undo'); assert.match(await console_(p), /Nobody died/); for (let i = 0; i < 4; i++) await p.click('#undo'); assert.match(await console_(p), /Day 1.*1 Ann/); eq(await acts(p), []); assert(await p.off('#undo')); await p.close();
 });
+T('night: nobody shoots, one holds fire, nobody checks', async () => {
+  const p = await open({ live: played({ live: running(Array(10).fill({ t: 'next' })) }) }); assert.match(await console_(p), /Nobody shoots: a miss/);
+  await p.click('#shot1-5'); await p.click('#shot2-5'); assert.match(await console_(p), /Miss.*don’t shoot: 3/); await p.next();
+  assert.match(await p.text('#next'), /^No check\. Sheriff wakes up/); await p.click('#check-4'); assert.match(await p.text('#next'), /^Sheriff wakes up/); await p.next(); assert.match(await p.text('#next'), /^No check\. Morning/); await p.next();
+  assert.match(await console_(p), /Nobody died/); assert.match(await p.text('.under'), /don’t shoot: 3 4 ✓ – Miss/); await p.close();
+});
+T('opening night: undo, a reload and a sheriff who left; a game begun before it keeps its start', async () => {
+  let p = await open({ live: played({ live: running([], { v: 3 }) }) }); await p.next(); await p.load('game'); assert.match(await console_(p), /wave to me/); await p.click('#undo'); assert.match(await console_(p), /mafia meets/);
+  await p.click('#kick-4'); assert.match(await p.text('#ask'), /No vote on day 1/); await p.yes(); assert.match(await p.text('#next'), /Start day 1/); await p.next(); assert.match(await console_(p), /Day 1.*1 Ann/); assert.equal((await p.db()).live.current.v, 3); await p.close();
+  p = await open({ live: played({ live: running([{ t: 'next' }]) }) }); assert.match(await console_(p), /Day 1.*2 Bob/); await p.next(); assert.match(await console_(p), /3 Cat/); assert.equal((await p.db()).live.current.v, 2); await p.close();
+});
+T('night: the mafia can shoot an empty chair and miss', async () => {
+  const p = await open({ live: played({ live: running([{ t: 'kick', n: 5 }, ...Array(9).fill({ t: 'next' })]) }) }); assert.match(await console_(p), /Mafia shoots/);
+  assert(await p.has('#shot-5.empty')); await p.click('#shot-5'); assert.match(await console_(p), /Empty chair 5: a miss/); assert(!await p.has('.blast')); await p.next(3); assert.match(await console_(p), /Nobody died/); await p.close();
+});
 T('night: guns on the target, split shots, best guess', async () => {
   const p = await open({ live: played({ live: running(Array(10).fill({ t: 'next' })) }) }), guns = n => p.eval(k => document.querySelectorAll(`#s-${k} .sight svg`).length, n);
   await p.click('#shot1-5'); await p.click('#shot2-5'); await p.click('#shot3-6'); eq([await guns(5), await guns(6)], [2, 1]); assert.match(await console_(p), /Miss/);
   await p.click('#shot-5'); eq([await guns(5), await guns(6)], [3, 0]); await p.click('#shot-5'); assert.equal(await guns(5), 0); await p.click('#shot-5'); await p.next();
-  assert.equal(await guns(5), 0); assert(await p.off('#check-1')); await p.click('#check-5'); assert.match(await p.text('.flip'), /5: No/); await p.next(2); assert.match(await console_(p), /Killed in the night.*Eve/); await p.next();
+  assert.equal(await guns(5), 0); await p.click('#check-1'); assert.match(await p.text('.flip'), /1: No/); await p.next(); await p.click('#check-4'); assert.match(await p.text('.flip'), /4: No/); await p.next(); assert.match(await console_(p), /Killed in the night.*Eve/); await p.next();
   assert.equal(await p.text('#time'), '20'); for (const n of [1, 2, 9]) await p.click('#best-' + n); assert(await p.off('#best-3')); assert(await p.off('#best-5')); await p.next(); assert.match(await console_(p), /Last minute/);
   await p.click('#play-menu'); await p.click('#endr'); await p.yes(); assert.match(await p.text('.score'), /0\.5 \(2\/3\)/); await p.close();
 });
@@ -194,6 +211,7 @@ T('the whole table fits a laptop screen at every step of the game', async () => 
         const con = document.querySelector('.console'), had = con.classList.contains('fresh'), spots = () => [...con.querySelectorAll('*')].map(x => [x.offsetLeft, x.offsetTop, x.offsetWidth, x.offsetHeight].join()).join(' '); con.classList.remove('fresh'); const calm = spots(); con.classList.add('fresh'); if (spots() !== calm) out.push('the step animation moves the layout'); con.classList.toggle('fresh', had);
         const tab = getComputedStyle(document.querySelector('.switch [aria-pressed=true]')), light = c => c.match(/\d+/g).slice(0, 3).reduce((n, x) => n + +x, 0); if (Math.abs(light(tab.color) - light(tab.backgroundColor)) < 380) out.push('the chosen tab is unreadable');
         return out; })) bad.push(`${w}x${h} ${lang} ${step}: ${x}`); if (process.env.SHOTS) await p.shot(`${process.env.SHOTS}/${w}x${h}-${lang}-${step.replace(/\W+/g, '-')}.png`); };
+    if (lang === 'uk') { live.current.v = 3; live.current.id = 'live2'; const q = await open({ live: { ...c, live }, lang, width: w, height: h }), old = p.eval; p.eval = q.eval; await fit('meet'); await q.next(); await fit('wave'); p.eval = old; await q.close(); }
     await fit('start'); for (let i = 1; i <= 10; i++) { await p.click('#nom-' + (i % 10 + 1)); if (i === 9) { await p.click('#foul-3'); await fit('nominated'); } if (i < 10) await p.next(); }
     await p.next(); await fit('announce'); await p.next(); for (const n of [1, 2, 3, 4, 5]) await p.click('#vote-' + n); await fit('vote'); await p.next(); for (const n of [6, 7, 8, 9, 10]) await p.click('#vote-' + n); await p.next(9); await fit('tie'); await p.next(); await fit('debate'); await p.next(2);
     for (const n of [1, 2, 3, 4, 5]) await p.click('#vote-' + n); await p.next(2); await fit('tie again'); await p.next(); await p.click('#raise-1'); await fit('raise'); await p.next();
@@ -305,7 +323,7 @@ T('a damaged record in a backup is left out and counted', async () => {
 });
 T('older saved games with four fouls keep their votes', async () => {
   const X = { t: 'next' }, old = game('2026-01-02', 'red', { v: 1, actions: [...Array(4).fill({ t: 'foul', n: 9 }), { t: 'nom', n: 5 }, X, { t: 'nom', n: 6 }, ...Array(8).fill(X), X, X, { t: 'end', w: 'red' }] }); delete old.v; const c = played(); c.games.old = old;
-  const p = await open({ live: c, hash: 'history' }); await p.click('#eve-2026-01-02'); await p.click('#open-old'); assert.match(await p.text('.detail .detail'), /Against 6: 1, 2, 3/); await p.close();
+  const p = await open({ live: c, hash: 'history' }); await p.click('#eve-2026-01-02'); await p.click('#open-old'); assert.match(await p.text('.match .detail'), /Against 6: 1, 2, 3/); await p.close();
 });
 T('the ? button opens the guide where it is needed, and its links work', async () => {
   const p = await open({ live: played({ live: running(Array(10).fill({ t: 'next' })) }) }), at = () => p.eval(() => document.activeElement.closest('section')?.id); await p.click('#help'); await wait(60); assert.equal(await at(), 'guide-night');
@@ -341,6 +359,18 @@ T('statistics of the whole club: a row for each player who played, sortable by e
   const p = await open({ live: rich(), hash: 'players' }); await p.click('#sub-numbers'); eq(await p.eval(() => document.querySelectorAll('.nums tbody tr').length), 12);
   for (const [i, k] of ['sp', 'put', 'hit', 'out', 'kill', 'life', 'seat', 'md'].entries()) { await p.click('#psort-' + k); const v = await p.eval(n => [...document.querySelectorAll('.nums tbody tr')].map(r => parseInt(r.cells[n].textContent)), i + 1); const real = v.filter(n => !isNaN(n)); eq(real, [...real].sort((a, b) => b - a), k); }
   await p.click('#sub-players'); assert(await p.has('#psort-came')); await p.close();
+});
+T('history: every evening is its own card with only its own games, in the order played', async () => {
+  const c = rich(), dates = [...new Set(Object.values(c.games).map(g => g.date))].sort().reverse(), p = await open({ live: c, hash: 'history' });
+  eq(await p.eval(() => [...document.querySelectorAll('.evening .eve')].map(x => x.dataset.d)), dates); eq(await p.eval(() => [...document.querySelectorAll('.evening.open')].length), 1); await wait(950); // the page's entrance is over
+  for (const d of [dates[1], dates.at(-1)]) {
+    const y = await p.eval(k => { const b = document.getElementById('eve-' + k); b.scrollIntoView({ block: 'center' }); return b.getBoundingClientRect().top; }, d); await p.click('#eve-' + d);
+    assert(Math.abs(await p.eval(k => document.getElementById('eve-' + k).getBoundingClientRect().top, d) - y) < 3 || await p.eval(k => scrollY === 0 && document.getElementById('eve-' + k).getBoundingClientRect().top >= 0, d), 'the tapped evening moved');
+    const own = Object.entries(c.games).filter(x => x[1].date === d).sort((a, b) => a[1].savedAt - b[1].savedAt).map(x => 'open-' + x[0]); eq(await p.eval(() => [...document.querySelectorAll('.evening.open .match .game')].map(x => x.id)), own); eq(await p.eval(() => document.querySelectorAll('.evening:not(.open) .match').length), 0);
+    assert((await p.text('.match .game')).startsWith('Game 1')); assert(await p.eval(() => document.querySelectorAll('.stars>div').length) <= 3); const who = await p.all('.stars .who3'); eq(new Set(who).size, who.length);
+  }
+  for (const w of [360, 1280]) { await p.size(w); await p.click('.match .game'); assert(await p.eval(() => document.documentElement.scrollWidth <= innerWidth), 'too wide ' + w); }
+  await p.eval(() => scrollTo(0, document.querySelector('.evening.open').getBoundingClientRect().top + scrollY + 500)); assert.equal(await p.eval(() => Math.round(document.querySelector('.evening.open .eve').getBoundingClientRect().top)), 0); await p.close();
 });
 T('evening: new achievements are listed with their level', async () => {
   const c = rich(), first = Object.values(c.games).map(g => g.date).sort()[0], p = await open({ live: c, hash: 'history' }); if (!await p.has('#share-' + first)) await p.click('#eve-' + first);

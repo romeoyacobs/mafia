@@ -139,7 +139,7 @@ const TABS = ['game', 'rating', 'players', 'history'];
 const ROUTES = [...TABS, 'attendance', 'numbers', 'rules', 'help'];
 const ui = { tab: '', player: null, game: null, sort: 'avg', dir: -1, period: null, cols: 'main', find: '', hide: false, check: null, hist: 'evenings', psort: 'name', pdir: 1, open: {}, lang: null, ...local.get('mafia-ui', {}), play: 'table' };
 I18N.lang = ui.lang || (/^uk/i.test(navigator.language) ? 'uk' : 'en');
-const RULES = 2;
+const RULES = 3, rulesOf = l => l.v === 3 ? 3 : 2; // new games open at night; a game begun before that keeps its own start
 const blankDraft = () => ({ date: '', host: '', seats: Array.from({ length: 10 }, () => ({ name: '', role: '' })) });
 let draft = local.get('mafia-draft', null) || blankDraft();
 const roleCount = r => draft.seats.filter(s => s.role === r).length;
@@ -173,7 +173,7 @@ function render() {
   for (const b of document.querySelectorAll('[data-act=lang]')) b.setAttribute('aria-pressed', b.dataset.l === I18N.lang);
   fixPeriod();
   const live = D.live.current;
-  S = live ? E.replay(live.seats, live.actions, RULES) : null;
+  S = live ? E.replay(live.seats, live.actions, rulesOf(live)) : null;
   FX.set(cfg().fx, cfg().sound);
   document.documentElement.classList.toggle('play', ui.tab === 'game' && !!S && S.phase !== 'over');
   document.documentElement.classList.toggle('nite', ui.tab === 'game' && !!S && S.phase !== 'over' && E.isNight(S));
@@ -259,7 +259,7 @@ function setupView() {
     <div class="row between"><div class="tally">${ROLES.map(r => `<span class="${full(r) ? 'full' : ''}">${badge(r)} ${roleCount(r)}/${NEED[r]}</span>`).join('')}</div><button id="clear" class="link" data-act="clear">${t('clear')}</button></div>
     <ol class="seats">${draft.seats.map((s, i) => `<li><span class="no">${i + 1}</span>
       <span class="pick"><input id="seat-${i}" data-in="seat" data-i="${i}" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="menu" autocomplete="off" maxlength="40" placeholder="${t('pick')}" aria-label="${t('pickN', { n: i + 1 })}" value="${h(s.name)}"></span>
-      <span class="seg" role="group" aria-label="${t('roleN', { n: i + 1 })}">${ROLES.map(r => `<button id="role-${i}-${r}" class="${E.isBlack(r) ? 'b' : 'r'}" data-act="role" data-i="${i}" data-r="${r}" aria-pressed="${s.role === r}" aria-label="${t(r)}" title="${t(r)}">${icon(r)}</button>`).join('')}</span></li>`).join('')}</ol>
+      <span class="seg" role="group" aria-label="${t('roleN', { n: i + 1 })}">${ROLES.map(r => `<button id="role-${i}-${r}" class="${E.isBlack(r) ? 'b' : 'r'}" data-act="role" data-i="${i}" data-r="${r}" aria-pressed="${s.role === r}" ${full(r) && s.role !== r ? 'disabled' : ''} aria-label="${t(r)}" title="${t(r)}">${icon(r)}</button>`).join('')}</span></li>`).join('')}</ol>
     <div class="row"><label>${t('host')}${hostPick('g-host', 'host', draft.host)}</label><label>${t('date')}<input id="g-date" type="date" data-in="date" value="${h(draft.date || day())}"></label></div>
     <p class="mute">${openSeason() ? t('countsIn', { x: `<b>${h(openSeason().name)}</b>` }) : `${t('noOpen')} <button class="link" data-act="goSeasons">${t('newSeason')}</button>`}</p>
     <div id="ready"></div></div>`;
@@ -359,7 +359,7 @@ const nameOf = n => { const x = E.seat(S, n); return pname(x.p, x.name); };
 const who = n => `${n} ${nameOf(n)}`;
 const dead = n => !E.seat(S, n).alive;
 function pad(act, on, off, extra = '') {
-  return `<div class="pad">${S.seats.map(x => `<button id="${act}${extra}-${x.n}" data-act="do" data-t="${act}" data-n="${x.n}" ${extra ? `data-by="${extra}"` : ''} aria-label="${h(who(x.n))}" title="${h(who(x.n))}" aria-pressed="${!!on(x.n)}" ${off(x.n) ? 'disabled' : ''}>${x.n}</button>`).join('')}</div>`;
+  return `<div class="pad">${S.seats.map(x => `<button id="${act}${extra}-${x.n}" data-act="do" data-t="${act}" data-n="${x.n}" ${act === 'shot' && !x.alive ? 'class="empty"' : ''} ${extra ? `data-by="${extra}"` : ''} aria-label="${h(act === 'shot' && !x.alive ? t('chairN', { n: x.n }) : who(x.n))}" title="${h(who(x.n))}" aria-pressed="${!!on(x.n)}" ${off(x.n) ? 'disabled' : ''}>${x.n}</button>`).join('')}</div>`;
 }
 const clock = () => `<div class="clock"><div id="time" role="timer"></div><div class="bar"><i id="bar"></i></div><div class="row"><button id="run" class="ghost" data-act="run">${t('run')}</button><button id="reset" class="ghost" data-act="reset">${t('reset')}</button></div></div>`;
 const noteText = x => t(x.k, { ...x, x: (x.ns || []).join(', ') });
@@ -408,6 +408,8 @@ const goneBox = () => S.gone.length ? `<div class="gone" role="status">${S.gone.
 function stage() {
   const r = E.rec(S), night = r.night, sp = E.speaker(S), b = S.ballot, after = S.queue.slice(S.qi + 1);
   switch (S.phase) {
+    case 'meet': return { ic: 'mafia', p: '', t: t('meetTitle'), body: `${ui.hide ? '' : `<ul class="cands">${E.alive(S).filter(x => E.isBlack(x.role)).map(x => `<li>${h(who(x.n))}</li>`).join('')}</ul>`}${clock()}`, go: E.holder(S, 'sheriff').alive ? t('goWave') : t('startDay', { n: 1 }) };
+    case 'wave': return { ic: 'sheriff', p: '', t: t('waveTitle'), body: `${ui.hide ? '' : `<p class="answer">${h(who(E.holder(S, 'sheriff').n))}</p>`}${clock()}`, go: t('startDay', { n: 1 }) };
     case 'speech': {
       const mine = r.noms.find(x => x.by === sp && !x.gone), rest = S.order.slice(S.turn + 1).filter(n => !dead(n)), on = E.cands(S);
       return { p: t('speech'), t: who(sp), body: `${E.muted(S, sp) ? `<p class="note">${t('silent')}</p>` : clock()}`, side: `${E.noVote(S) ? S.gone.some(g => g.off === S.day) ? '' : `<p class="note">${t('offDay', { n: S.day })}</p>` : `<div class="ask"><p>${t('nominate')}</p>${pad('nom', n => mine?.c === n, n => dead(n) || !!mine || on.includes(n))}</div>
@@ -430,13 +432,13 @@ function stage() {
     case 'best': return { p: t('bestguess'), t: who(sp), body: clock(), side: `<div class="ask"><p>${t('suspects')}: ${S.best.picks.length}/3</p>${pad('best', n => S.best.picks.includes(n), n => n === sp || (S.best.picks.length >= 3 && !S.best.picks.includes(n)))}</div>`, go: t('goLast') };
     case 'mafia': {
       const team = night.team || E.alive(S).filter(x => E.isBlack(x.role)).map(x => x.n), sh = night.shots, any = team.some(n => sh[n]), same = team.every(n => sh[n] && sh[n] === sh[team[0]]);
-      return { ic: 'mafia', p: '', t: t('shoots'), body: `<div class="ask"><p>${t('allShoot')}</p>${pad('shot', n => same && sh[team[0]] === n, n => night.both || dead(n))}</div>
-        ${team.length > 1 ? `<details data-keep="differ" ${any && !same ? 'open' : ''}><summary>${t('differ')}</summary>${team.map(m => `<div class="ask"><p>${h(t('shootsAt', { x: who(m) }))}</p>${pad('shot', n => sh[m] === n, n => night.both || dead(n), m)}</div>`).join('')}</details>` : ''}
-        <p class="answer">${same ? h(t('hit', { x: who(sh[team[0]]) })) : t('miss')}</p>`, go: t('donWakes') };
+      return { ic: 'mafia', p: '', t: t('shoots'), body: `<div class="ask"><p>${t('allShoot')}</p>${pad('shot', n => same && sh[team[0]] === n, () => night.both)}</div>
+        ${team.length > 1 ? `<details data-keep="differ" ${any && !same ? 'open' : ''}><summary>${t('differ')}</summary>${team.map(m => `<div class="ask"><p>${h(t('shootsAt', { x: who(m) }))}</p>${pad('shot', n => sh[m] === n, () => night.both, m)}</div>`).join('')}</details>` : ''}
+        <p class="answer">${same ? h(t(dead(sh[team[0]]) && !night.both ? 'chair' : 'hit', { x: who(sh[team[0]]), n: sh[team[0]] })) : any ? `${t('miss')}${team.every(n => sh[n]) ? '' : `<small>${t('holdFire', { x: team.filter(n => !sh[n]).join(', ') })}</small>`}` : t('noShot')}</p>`, go: t('donWakes') };
     }
     case 'don': case 'sheriff': {
       const don = S.phase === 'don', me = E.holder(S, S.phase), k = night[S.phase], yes = k && (don ? E.seat(S, k).role === 'sheriff' : E.isBlack(E.seat(S, k).role));
-      return { ic: S.phase, p: who(me.n), t: t(don ? 'donAsk' : 'sheriffAsk'), body: clock() + (me.alive ? '' : `<p class="note">${t('roleOut')}</p>`), side: me.alive ? `<div class="ask">${pad('check', n => k === n, n => !!k || n === me.n)}</div><div class="flip ${k ? 'open' : ''}"><div><span class="back">?</span><span class="face ${yes ? don ? 'star' : 'gun' : don ? 'none' : 'heart'}">${k ? `${yes ? icon(don ? 'sheriff' : 'mafia') : don ? '' : icon('citizen')}<b>${k}: ${t(yes ? 'yes' : 'no')}</b>` : ''}</span></div></div>` : '', go: t(don ? 'sheriffWakes' : 'morningComes') };
+      return { ic: S.phase, p: who(me.n), t: t(don ? 'donAsk' : 'sheriffAsk'), body: clock() + (me.alive ? '' : `<p class="note">${t('roleOut')}</p>`), side: me.alive ? `<div class="ask">${pad('check', n => k === n, () => !!k)}</div><div class="flip ${k ? 'open' : ''}"><div><span class="back">?</span><span class="face ${yes ? don ? 'star' : 'gun' : don ? 'none' : 'heart'}">${k ? `${yes ? icon(don ? 'sheriff' : 'mafia') : don ? '' : icon('citizen')}<b>${k}: ${t(yes ? 'yes' : 'no')}</b>` : ''}</span></div></div>` : '', go: (me.alive && !k ? t('noCheck') + ' ' : '') + t(don ? 'sheriffWakes' : 'morningComes') };
     }
   }
 }
@@ -452,7 +454,7 @@ function seatCard(x) {
   }
   const how = x.out && (E.REMOVED.includes(x.out.how) ? 'fouls' : x.out.how), stamp = x.out && (how === 'fouls' ? goneWhy(x.out.how) : t(how === 'voted' ? 'stampVoted' : 'stampKilled'));
   const guns = S.phase === 'mafia' ? Object.values(r.night.shots).filter(n => n === x.n).length : 0;
-  const aimed = E.isNight(S) && (S.phase === 'mafia' ? guns > 0 : r.night[S.phase] === x.n);
+  const aimed = E.isNight(S) && (S.phase === 'mafia' ? guns > 0 : r.night?.[S.phase] === x.n);
   return `<div id="s-${x.n}" class="seat ${aimed ? S.phase === 'mafia' ? 'aim' : 'scan' : ''} ${x.out ? 'by-' + how : ''} ${ui.hide ? '' : E.isBlack(x.role) ? 'black' : 'red'} ${E.speaker(S) === x.n ? 'now' : ''} ${x.alive ? '' : 'out'}" style="grid-area:s${x.n}">${x.out?.how === 'killed' ? `<span class="hole" aria-hidden="true">${FX.HOLE}</span>` : ''}<div class="top"><span class="no">${x.n}</span>${aimed ? `<span class="sight" ${guns ? `role="img" aria-label="${t('gunsOn', { n: guns })}"` : 'aria-hidden="true"'}>${guns ? icon('mafia').repeat(guns) : icon('aim')}</span>` : ''}<span class="who" title="${h(pname(x.p, x.name))}">${h(pname(x.p, x.name))}</span>${E.speaker(S) === x.n && !news() ? '<span class="talk" aria-hidden="true"><i></i><i></i><i></i><i></i></span>' : ''}${ui.hide ? '' : `<span class="mark" title="${t(x.role)}">${icon(x.role)}</span>`}</div>
     ${chips.length ? `<div class="chipset">${chips.join('')}</div>` : ''}
     ${stamp ? `<div class="stamp ${how}">${stamp}<small>${t(x.out.how === 'killed' ? 'night' : 'day', { n: x.out.day })}</small></div>` : S.phase === 'over' ? '' : `<button class="fouls" id="foul-${x.n}" data-act="do" data-t="foul" data-n="${x.n}" aria-label="${h(t('foulFor', { x: who(x.n) }))}, ${count(x.fouls, 'foul')}"><span>${t('foul')}</span>${[1, 2, 3, 4].map(i => `<i class="${x.fouls >= i ? 'on' : ''}"></i>`).join('')}</button><div class="penal"><button class="fouls tech" id="tech-${x.n}" data-act="do" data-t="tech" data-n="${x.n}" title="${t('techFull')}" aria-label="${h(t('techFor', { x: who(x.n) }))}, ${x.tech}/2"><span>${t('tech')}</span>${[1, 2].map(i => `<i class="${x.tech >= i ? 'on' : ''}"></i>`).join('')}</button><button class="kick" id="kick-${x.n}" data-act="kick" data-n="${x.n}" title="${t('kickBtn')}" aria-label="${h(t('qKick', { x: who(x.n) }))}">✕</button></div>`}</div>`;
@@ -467,7 +469,7 @@ function hostView(live) {
   if (ui.play === 'points') return `${bar}<h1>${t('points')}</h1>${scoreTable(S, live.adj, cfg(), true)}`;
   if (ui.play === 'menu') return `${bar}<div class="gamemenu"><h1>${t('menu')}</h1><div class="row"><button id="hide" data-act="hide">${t(ui.hide ? 'show' : 'hide')}</button>${night || ['lastword', 'best'].includes(S.phase) ? '' : `<button id="skip" data-act="do" data-t="skip">${t('skip')}</button>`}</div>
       <h3>${t('endEarly')}</h3><div class="row"><button id="endr" data-act="do" data-t="end" data-w="red">${t('endRed')}</button><button id="endb" data-act="do" data-t="end" data-w="black">${t('endBlack')}</button></div><p class="small mute keys">${t('keys')}</p>${drop}</div>`;
-  return `${bar}<div class="table"><div class="console ${dark ? 'night' : ''} ${x ? 'news' : ''}"><div class="stage"><strong>${t(night || x?.type === 'killed' && S.after === 'over' ? 'night' : 'day', { n: S.day })}</strong><span>${h(st.p)}</span></div>${goneBox()}<div class="mid"><div class="half">${st.ic ? `<div class="big">${icon(st.ic)}</div>` : ''}<h1>${h(st.t)}</h1>${S.note && !x ? `<p class="note">${noteText(S.note)}</p>` : ''}${st.body}</div>${st.side ? `<div class="half">${st.side}</div>` : ''}</div>
+  return `${bar}<div class="table"><div class="console ${dark ? 'night' : ''} ${x ? 'news' : ''}"><div class="stage"><strong>${t(night || x?.type === 'killed' && S.after === 'over' ? 'night' : 'day', { n: E.opening(S) ? 0 : S.day })}</strong><span>${h(st.p)}</span></div>${goneBox()}<div class="mid"><div class="half">${st.ic ? `<div class="big">${icon(st.ic)}</div>` : ''}<h1>${h(st.t)}</h1>${S.note && !x ? `<p class="note">${noteText(S.note)}</p>` : ''}${st.body}</div>${st.side ? `<div class="half">${st.side}</div>` : ''}</div>
       <div class="last"><button id="next" class="main" data-act="${x ? 'ack' : 'do'}" data-t="next">${h(st.go)}</button><button id="undo" class="ghost" data-act="undo" ${live.actions.length || seen.size ? '' : 'disabled'}>↶ ${t('undo')}</button></div></div>${S.seats.map(seatCard).join('')}</div>
     <section class="under"><h2>${t('protocol')}</h2>${protocol(S, ui.hide)}</section>`;
 }
@@ -476,9 +478,9 @@ function protocol(s, hide) {
   const rows = s.days.filter(Boolean).map(d => {
     const rounds = d.rounds.map(r => `<div>${r.cands.map(c => t('votedFor', { n: `<b>${c}</b>`, x: Object.keys(r.votes).filter(k => r.votes[k] === c).join(', ') || t('none') })).join('<br>')}</div>`);
     if (d.raise) rounds.push(`<div>${t('all4', { x: `${d.raise.yes.join(', ') || t('none')} ${mark(d.raise.out)}` })}</div>`);
-    const n = d.night, sh = n ? Object.entries(n.shots).filter(x => x[1]) : [];
+    const n = d.night, done = n && (s.days[d.day] || s.phase === 'over'), idle = done && n.team ? n.team.filter(k => !n.shots[k]) : [], sh = n ? Object.entries(n.shots).filter(x => x[1]) : [];
     return `<tr><td><b>${d.day}</b></td><td>${d.noms.map(x => t('nomBy', { n: `<b>${x.c}</b>`, by: x.by })).join('<br>')}</td><td>${rounds.join('')}${s.off.includes(d.day) ? t('voteOff') : ''}</td><td>${d.left.map(x => `<b>${x.n}</b>${E.REMOVED.includes(x.how) ? ` (${goneWhy(x.how)})` : ''}`).join(' ')}</td>
-      ${hide ? '' : `<td>${[...new Set(sh.map(x => x[1]))].map(c => t('shotAt', { n: `<b>${c}</b>`, x: sh.filter(x => x[1] === c).map(x => x[0]).join(', ') })).join('<br>')}</td><td>${n?.don ? `${n.don} ${mark(E.seat(s, n.don).role === 'sheriff')}` : ''}</td><td>${n?.sheriff ? `${n.sheriff} ${mark(black(n.sheriff))}` : ''}</td>`}<td>${n?.killed ? `<b class="bad">${n.killed}</b>` : s.days[d.day] || s.phase === 'over' && n ? t('miss') : ''}</td></tr>`;
+      ${hide ? '' : `<td>${[...new Set(sh.map(x => x[1]))].map(c => t('shotAt', { n: `<b>${c}</b>`, x: sh.filter(x => x[1] === c).map(x => x[0]).join(', ') })).concat(idle.length ? t('holdFire', { x: idle.join(', ') }) : []).join('<br>')}</td><td>${n?.don ? `${n.don} ${mark(E.seat(s, n.don).role === 'sheriff')}` : done ? '–' : ''}</td><td>${n?.sheriff ? `${n.sheriff} ${mark(black(n.sheriff))}` : done ? '–' : ''}</td>`}<td>${n?.killed ? `<b class="bad">${n.killed}</b>` : s.days[d.day] || s.phase === 'over' && n ? t('miss') : ''}</td></tr>`;
   });
   return `<table class="stack"><thead><tr>${['colDay', 'colNom', 'colVotes', 'colOut', ...(hide ? [] : ['colShots', 'don', 'sheriff']), 'colKilled'].map(k => `<th>${t(k)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>
     ${s.best ? `<p>${t('best', { n: s.best.by, x: s.best.picks.join(', ') || t('none') })}</p>` : ''}`;
@@ -527,6 +529,13 @@ function awardsView(set) {
     const list = all[k].filter(x => D.players[x.p]), top = list.filter(x => x.v === list[0].v), rest = list.slice(top.length, 3), val = v => k === 'killed' ? '×' + v : '+' + num(v);
     return `<div class="award ${k === 'mvp' ? 'mvp' : k === 'mafia' || k === 'don' || k === 'killed' ? 'black' : 'red'}"><h3>${ICONS[k] ? icon(k) : ''}${t('aw_' + k)}</h3><div class="win">${top.length ? `<div>${top.slice(0, 4).map(link).join(', ')}${top.length > 4 ? ' …' : ''}</div><b>${val(top[0].v)}</b>` : '–'}</div>${rest.length ? `<p>${rest.map(x => `${link(x)} ${val(x.v)}`).join(', ')}</p>` : ''}</div>`;
   }).join('')}</div><p class="small mute">${t('awHint')}</p>`;
+}
+// One evening's awards: the MVP large, the rest as a short list.
+function eveAwards(set) {
+  const all = E.awards(set), link = x => `<button class="link" data-act="player" data-id="${x.p}">${h(pname(x.p))}</button>`, val = (k, v) => k === 'killed' ? '×' + v : '+' + num(v);
+  const [mvp, ...rest] = AWARDS.map(k => { const list = all[k].filter(x => D.players[x.p]), top = list.filter(x => x.v === list[0].v); return { k, top, next: list.slice(top.length, 3) }; }), names = l => l.slice(0, 4).map(link).join(', ') + (l.length > 4 ? ' …' : ''), after = x => x.next.length ? `<small>${x.next.map(z => `${link(z)} ${val(x.k, z.v)}`).join(', ')}</small>` : '';
+  return `<div class="prizes"><div class="best">${mvp.top.length ? avatar(D.players[mvp.top[0].p].name) : icon('crown')}<div><span>${t('aw_mvp')}</span><b>${mvp.top.length ? names(mvp.top) : '–'}</b>${after(mvp)}</div>${mvp.top.length ? `<strong>${val('mvp', mvp.top[0].v)}</strong>` : ''}</div>
+    <ul>${rest.map(x => `<li class="${['mafia', 'don', 'killed'].includes(x.k) ? 'blk' : ''}"><i>${icon(ICONS[x.k] ? x.k : 'skull')}</i><span>${t('aw_' + x.k)}</span><b>${x.top.length ? names(x.top) : '–'}</b>${after(x)}<strong>${x.top.length ? val(x.k, x.top[0].v) : ''}</strong></li>`).join('')}</ul></div><p class="small mute">${t('awHint')}</p>`;
 }
 const roleAvg = x => x.g ? (x.pts / x.g).toFixed(2) : '–';
 const COLS_BY = { // [key, text, value, format, role group]
@@ -671,7 +680,16 @@ function newMedals(d) {
   }
   return out.sort((x, y) => y[1].length - x[1].length);
 }
-const freshMedals = d => { const list = newMedals(d); return list.length ? fold('fresh-' + d, t('newMedals', { n: list.reduce((n, x) => n + x[1].length, 0) }), `<div class="newmedals">${list.map(([id, won]) => `<div><button class="link who3" data-act="player" data-id="${id}">${avatar(D.players[id].name)}<b>${h(D.players[id].name)}</b></button><span>${won.map(m => `<span class="won">${coin(m)}<span>${t('md_' + m.k)}<small>${t('lvl' + m.level)}</small></span></span>`).join('')}</span></div>`).join('')}</div>`, d === day()) : ''; };
+// The three rarest of them are shown, one per player; easy first-level ones come to everybody sooner or later and wait behind a tap.
+function freshMedals(d) {
+  const list = newMedals(d), n = list.reduce((k, x) => k + x[1].length, 0); if (!n) return '';
+  const upto = games().filter(g => g.date <= d), ev = evenings(upto, d + '~'), have = {}, link = id => `<button class="link who3" data-act="player" data-id="${id}">${avatar(D.players[id].name)}<b>${h(D.players[id].name)}</b></button>`;
+  for (const id of new Set(upto.flatMap(g => g.rows.map(r => r.p)))) if (isMember(id)) for (const m of medalsOf(id, upto, ev, [])) for (let l = 1; l <= m.level; l++) have[m.k + l] = (have[m.k + l] || 0) + 1;
+  const rare = m => have[m.k + m.level] || 0, better = (x, y) => y[1].level - x[1].level || rare(x[1]) - rare(y[1]);
+  const top = list.map(([id, won]) => won.map(m => [id, m]).sort(better)[0]).sort(better).slice(0, 3);
+  return `<section class="newest"><h3>${t('newMedals')}</h3><div class="stars got">${top.map(([id, m]) => `<div>${coin(m)}<div><b>${t('md_' + m.k)}</b> <span class="mute">${t('lvl' + m.level)}</span><small>${t('mdt_' + m.k, { n: m.step })}</small>${link(id)}</div></div>`).join('')}</div>
+    ${n > top.length ? fold('fresh-' + d, t('allMedals', { n }), `<div class="newmedals">${list.map(([id, won]) => `<div>${link(id)}<span>${won.map(m => `<span class="won">${coin(m)}<span>${t('md_' + m.k)}<small>${t('lvl' + m.level)}</small></span></span>`).join('')}</span></div>`).join('')}</div>`) : ''}</section>`;
+}
 
 const NUMS = { // [heading, value, text]
   sp: ['nSpeech', x => x.r?.sN ? x.r.sSec / x.r.sN : null, secs], put: ['nNoms', x => x.r?.turns ? x.r.noms / x.r.turns : null, pct], hit: ['nRight', x => x.r?.voteRed ? x.r.voteHit / x.r.voteRed : null, pct], out: ['nVoted', x => x.r ? x.r.voted / x.r.g : null, pct], kill: ['nKilled', x => x.r ? x.r.killed / x.r.g : null, pct], life: ['nAlive', x => x.r ? x.r.alive / x.r.g : null, pct],
@@ -708,11 +726,15 @@ function gamesView() {
   if (!all.length) return `${head}<p class="mute">${t('noGames')}</p>`;
   const eves = [...new Set(all.map(g => g.date))];
   if (ui.eve === undefined) ui.eve = eves[0]; // the latest evening starts open
-  const row = (g, i, set) => { const open = ui.game === g.id; return `<div><button class="game" id="open-${g.id}" data-act="openGame" data-id="${g.id}" aria-expanded="${open}"><b>${t('gameN', { n: set.length - i })}</b><span class="role ${g.winner === 'red' ? 'citizen' : 'mafia'}">${icon(g.winner === 'red' ? 'citizen' : 'mafia')}${t(g.winner + 'Win')}</span>${g.host ? `<span>${t('host')}: ${h(g.host)}</span>` : ''}${g.src ? `<span class="mute">iMafia #${g.src.no}</span>` : ''}<span class="chev" aria-hidden="true"></span></button>${open ? gameDetail(g) : ''}</div>`; };
-  return `${head}<div class="list">${eves.map(d => {
-    const set = all.filter(g => g.date === d), open = ui.eve === d;
-    return `<div><button class="game eve" id="eve-${d}" data-act="eve" data-d="${d}" aria-expanded="${open}"><b>${showDay(d)}</b><span class="mute">${count(set.length, 'game')}</span><span class="results">${[...set].reverse().map(g => `<i class="${g.winner}" title="${t(g.winner + 'Win')}">${icon(g.winner === 'red' ? 'citizen' : 'mafia')}</i>`).join('')}</span><span class="chev" aria-hidden="true"></span></button>${open ? `<div class="detail">${awardsView(set)}<div><button id="share-${d}" data-act="share" data-d="${d}">${t('shareTitle')}</button></div>${freshMedals(d)}<div class="list">${set.map(row).join('')}</div></div>` : ''}</div>`;
-  }).join('')}</div>`;
+  const mark = g => icon(g.winner === 'red' ? 'citizen' : 'mafia'), hostOf = set => new Set(set.map(g => g.host || '')).size === 1 && set[0].host || '';
+  // Games of an evening are numbered and listed in the order they were played. One host for all of them is named once, in the evening's header.
+  const row = (g, i, host) => { const open = ui.game === g.id; return `<div class="match ${g.winner} ${open ? 'open' : ''}"><button class="game" id="open-${g.id}" data-act="openGame" data-id="${g.id}" aria-expanded="${open}"><b>${t('gameN', { n: i + 1 })}</b><span class="role ${g.winner === 'red' ? 'citizen' : 'mafia'}">${mark(g)}${t(g.winner + 'Win')}</span>${g.host && !host ? `<span>${t('host')}: ${h(g.host)}</span>` : ''}${g.mins ? `<span class="mute">${t('minsLong', { n: g.mins })}</span>` : ''}${g.src ? `<span class="mute">iMafia #${g.src.no}</span>` : ''}<span class="chev" aria-hidden="true"></span></button>${open ? gameDetail(g) : ''}</div>`; };
+  const evening = d => {
+    const set = all.filter(g => g.date === d).reverse(), open = ui.eve === d, host = hostOf(set), who = new Set(set.flatMap(g => g.rows.map(r => r.p))).size;
+    return `<article class="evening ${open ? 'open' : ''}"><button class="game eve" id="eve-${d}" data-act="eve" data-d="${d}" aria-expanded="${open}"><span class="cal"><b>${+d.slice(8)}</b>${showDay(d, { month: 'short' })}</span><span class="about"><b>${showDay(d, { weekday: 'long' })}</b><small>${count(set.length, 'game')} · ${count(who, 'player')}${host ? ` · ${t('host')}: ${h(host)}` : ''}</small></span><span class="results">${set.map(g => `<i class="${g.winner}" title="${t(g.winner + 'Win')}">${mark(g)}</i>`).join('')}</span><span class="chev" aria-hidden="true"></span></button>${open ? `<div class="inside"><section><div class="row between"><h3>${t('evAwards')}</h3><button id="share-${d}" data-act="share" data-d="${d}">${t('shareTitle')}</button></div>${eveAwards(set)}</section><section><h3>${t('evGames')}</h3><div class="matches">${set.map((g, i) => row(g, i, host)).join('')}</div></section>${freshMedals(d)}</div>` : ''}</article>`;
+  };
+  const months = [...new Set(eves.map(d => d.slice(0, 7)))];
+  return `${head}${months.map(m => `<section class="month"><h2>${showDay(m + '-01', { month: 'long', year: 'numeric' }).replace(/ р\.$/, '')}</h2>${eves.filter(d => d.startsWith(m)).map(evening).join('')}</section>`).join('')}`;
 }
 function seasonsView() {
   const list = seasons(), open = openSeason(), free = homeless().length;
@@ -720,12 +742,12 @@ function seasonsView() {
   const span = s => `${showDay(s.start, { day: 'numeric', month: 'short' })} – ${s.end ? showDay(s.end) : '…'}`;
   return `${!open && canEdit ? `<form class="panel" data-form="season"><h2>${t('newSeason')}</h2><p>${t('seasonHow')}</p><div class="row"><label>${t('seasonName')}<input id="season-name" maxlength="40" value="${t('seasonN', { n: list.length + 1 })}"></label></div>
       ${free ? `<label class="check"><input id="season-past" type="checkbox" ${list.length ? '' : 'checked'}>${t('takePast', { x: count(free, 'game') })}</label>` : ''}<div><button class="go">${t('openSeason')}</button></div></form>` : ''}
-    ${list.length ? `<div class="list">${list.map(s => { const on = ui.season === s.id; return `<div><button class="game eve" id="season-${s.id}" data-act="season" data-id="${s.id}" aria-expanded="${on}"><b>${h(s.name)}</b><span class="tag ${s.end ? '' : 'on'}">${t(s.end ? 'ended' : 'running')}</span><span class="mute">${span(s)}</span><span class="mute">${count(seasonGames(s.id).length, 'game')}</span><span class="chev" aria-hidden="true"></span></button>${on ? seasonDetail(s) : ''}</div>`; }).join('')}</div>` : canEdit ? '' : `<p class="mute">${t('noSeasons')}</p>`}`;
+    ${list.length ? `<div class="month">${list.map(s => { const on = ui.season === s.id; return `<article class="evening ${on ? 'open' : ''}"><button class="game eve" id="season-${s.id}" data-act="season" data-id="${s.id}" aria-expanded="${on}"><b>${h(s.name)}</b><span class="tag ${s.end ? '' : 'on'}">${t(s.end ? 'ended' : 'running')}</span><span class="mute">${span(s)}</span><span class="mute">${count(seasonGames(s.id).length, 'game')}</span><span class="chev" aria-hidden="true"></span></button>${on ? seasonDetail(s) : ''}</article>`; }).join('')}</div>` : canEdit ? '' : `<p class="mute">${t('noSeasons')}</p>`}`;
 }
 function seasonDetail(s) {
   const set = seasonGames(s.id), red = set.filter(g => g.winner === 'red').length, busy = !!D.live.current;
   const st = E.stats(players(), set).filter(x => x.g), top = st.filter(x => x.part > cfg().share / 100).sort((x, y) => y.avg - x.avg || y.pts - x.pts).slice(0, 3);
-  return `<div class="detail">${!set.length ? `<p class="mute">${t('noSeasonGames')}</p>` : `<div class="hall">${podium(top)}</div>
+  return `<div class="inside">${!set.length ? `<p class="mute">${t('noSeasonGames')}</p>` : `<div class="hall">${podium(top)}</div>
       <div class="facts"><div><b>${set.length}</b>${count(set.length, 'game').split(' ')[1]}</div><div><b>${new Set(set.map(g => g.date)).size}</b>${count(new Set(set.map(g => g.date)).size, 'evening').split(' ')[1]}</div><div><b>${st.length}</b>${count(st.length, 'player').split(' ')[1]}</div><div><b>${red} : ${set.length - red}</b>${t('redBlack')}</div></div>
       ${awardsView(set)}`}
     <div class="row">${set.length ? `<button id="s-rating" data-act="seasonRating" data-id="${s.id}">${t('fullRating')}</button><button id="s-share" data-act="share" data-id="${s.id}">${t('shareTitle')}</button>` : ''}${canEdit && !s.end ? `<button id="s-end" class="go" data-act="endSeason" data-id="${s.id}" ${busy ? 'disabled' : ''}>${t('endSeason')}</button>${busy ? `<span class="small mute">${t('endBusy')}</span>` : ''}` : ''}</div>
@@ -824,7 +846,7 @@ function readBackup(raw) {
     for (let n = 1; n <= 10; n++) if (g.adj?.[n]) adj[n] = Object.fromEntries(['bonus', 'pen', ...(src ? ['best'] : [])].filter(k => g.adj[n][k] !== undefined).map(k => [k, n0(g.adj[n][k])]));
     const seat = v => { if (!Number.isInteger(v) || v < 0 || v > 10) throw Error('seat'); return v; };
     const actions = g.actions.map(a => { if (!/^[a-z]{1,10}$/.test(a.t)) throw Error('step'); const b = { t: a.t }; if (a.n !== undefined) b.n = seat(a.n); if (a.by !== undefined) b.by = seat(a.by); if (a.w === 'red' || a.w === 'black') b.w = a.w; if (Number.isInteger(a.s) && a.s > 0 && a.s <= 3600) b.s = a.s; return b; });
-    return { date: g.date, host: text(g.host, 40), seats: g.seats.map(s => ({ p: s.p, name: text(s.name, 40), role: s.role })), actions, adj, ...(g.v === 2 ? { v: 2 } : {}), ...(Number.isInteger(g.mins) && g.mins > 0 && g.mins < 600 ? { mins: g.mins } : {}), ...(src ? { src } : {}) };
+    return { date: g.date, host: text(g.host, 40), seats: g.seats.map(s => ({ p: s.p, name: text(s.name, 40), role: s.role })), actions, adj, ...(g.v === 2 || g.v === 3 ? { v: g.v } : {}), ...(Number.isInteger(g.mins) && g.mins > 0 && g.mins < 600 ? { mins: g.mins } : {}), ...(src ? { src } : {}) };
   };
   each(raw.players, (id, p) => {
     const name = text(p.name, 40).trim(), b = p.ban; if (!name) return false;
@@ -845,7 +867,7 @@ function readBackup(raw) {
   each(raw.visits, (id, v) => okDay(v.date) && okId(v.p) && !!(out.visits[v.date + '_' + v.p] = { date: v.date, p: v.p }));
   if (Array.isArray(raw.hosts)) for (const n of raw.hosts.slice(0, 100)) { const v = typeof n === 'string' ? text(n, 40).trim() : ''; if (v && !isHost(v, out.hosts)) out.hosts.push(v); }
   if (raw.settings && typeof raw.settings === 'object') out.settings = { ...rules(raw.settings), share: n0(raw.settings.share ?? 30), auto: raw.settings.auto !== false, fx: raw.settings.fx !== false, sound: raw.settings.sound !== false, club: text(raw.settings.club, 60).trim() || E.DEFAULTS.club };
-  if (raw.live) try { const x = table(raw.live); if (x && okId(raw.live.id)) { E.replay(x.seats, x.actions, RULES); out.live = { id: raw.live.id, ...x, v: RULES, at: n0(raw.live.at), ...(n0(raw.live.began) ? { began: n0(raw.live.began) } : {}), ...(n0(raw.live.done) ? { done: n0(raw.live.done) } : {}) }; } } catch {}
+  if (raw.live) try { const x = table(raw.live); if (x && okId(raw.live.id)) { const v = rulesOf(raw.live); E.replay(x.seats, x.actions, v); out.live = { id: raw.live.id, ...x, v, at: n0(raw.live.at), ...(n0(raw.live.began) ? { began: n0(raw.live.began) } : {}), ...(n0(raw.live.done) ? { done: n0(raw.live.done) } : {}) }; } } catch {}
   return out;
 }
 // Adding keeps everything already here. The same nickname means the same player, even when the ids differ.
@@ -904,13 +926,13 @@ function theatre(was, a) {
     return;
   }
   if (!was || was.key !== now.key) FX.mark(box, 'fresh');
-  if (now.night && !was?.night) FX.curtain('night', t('night', { n: S.day }), t('citySleeps'));
+  if (now.night && !was?.night) FX.curtain('night', t('night', { n: E.opening(S) ? 0 : S.day }), t('citySleeps'));
   else if (!was || was.night && !now.night) FX.curtain('dawn', t('day', { n: S.day }), t('cityWakes'));
   if (x?.type === 'out' && was?.key !== now.key) { FX.play(audio, 'gavel'); FX.mark(document.querySelector('.table'), 'thud'); }
   if (a.t === 'foul') { const s = E.seat(S, a.n); if (s.fouls) FX.card(seat(a.n), s.fouls); }
   if (a.t === 'tech') FX.card(seat(a.n), 'T' + E.seat(S, a.n).tech, E.seat(S, a.n).tech > 1);
   if (a.t === 'kick' || a.t === 'left') FX.card(seat(a.n), '✕', true);
-  if (a.t === 'shot') { const sh = E.rec(S).night?.shots || {}, team = E.alive(S).filter(k => E.isBlack(k.role)); if (a.n && team.every(k => sh[k.n] === a.n)) FX.shot(seat(a.n)); }
+  if (a.t === 'shot') { const sh = E.rec(S).night?.shots || {}, team = E.alive(S).filter(k => E.isBlack(k.role)); if (a.n && !dead(a.n) && team.every(k => sh[k.n] === a.n)) FX.shot(seat(a.n)); }
   if (a.t === 'check') FX.mark(document.querySelector('.flip.open'), 'go');
   if (a.t === 'vote' || a.t === 'raise') { FX.mark(document.querySelector('.big-n'), 'bump'); FX.mark(seat(a.n), 'wave'); }
   if (a.t === 'nom') FX.mark(seat(a.n), 'wave');
@@ -919,7 +941,7 @@ function theatre(was, a) {
 /* ---------- Actions ---------- */
 // A game in progress always follows today's rules, whatever page it was started on. Only finished games keep the rules they were played by.
 // Never set fields on D's own objects: in the live app they are read-only and the change is lost without an error.
-function writeLive(patch) { const l = { ...D.live.current, ...patch, v: RULES, at: Date.now() }; save('live/current', l); return l; }
+function writeLive(patch) { const l = { ...D.live.current, ...patch, v: rulesOf(D.live.current), at: Date.now() }; save('live/current', l); return l; }
 let lastNext = 0;
 const tooSoon = () => { const n = Date.now(), y = n - lastNext < 350; if (!y) lastNext = n; return y; }; // a double click must not skip a step
 const ACT = {
@@ -938,7 +960,7 @@ const ACT = {
       if (team.every(n => sh[n] === a.n)) a.n = 0;
     }
     if (a.t === 'next' && ['speech', 'lastword', 'debate'].includes(S.phase)) { const s = Math.round(spoken() / 1000); if (s > 0) a.s = s; } // for the players' statistics
-    const s = E.replay(live.seats, live.actions, RULES);
+    const s = E.replay(live.seats, live.actions, rulesOf(live));
     if (E.apply(s, a)) { const was = scene(); writeLive({ actions: [...live.actions, a], ...(s.phase === 'over' ? { done: Date.now() } : {}) }); moved = true; ui.play = 'table'; render(); theatre(was, a); if (a.t === 'next') toTop(); }
   },
   ack() { if (tooSoon()) return; const x = news(), was = scene(); if (x) seen.set(x.key, D.live.current.actions.length); moved = true; render(); theatre(was, {}); toTop(); },
@@ -958,7 +980,7 @@ const ACT = {
   run() { runTimer(!timer.end); },
   reset() { timer.end = 0; timer.used = 0; timer.left = timer.dur; paint(); },
   kick(b) {
-    const n = +b.dataset.n, live = D.live.current, s = E.replay(live.seats, live.actions, RULES);
+    const n = +b.dataset.n, live = D.live.current, s = E.replay(live.seats, live.actions, rulesOf(live));
     E.apply(s, { t: 'kick', n });
     const off = s.gone.at(-1)?.off;
     confirmBox({ title: t('qKick', { x: who(n) }), text: `${s.phase === 'over' ? t(s.winner === 'red' ? 'endsRed' : 'endsBlack') : off ? t('offDay', { n: off }) : t('kickNoVote')}. ${t('qKickText')}`, yes: t('kickRules'), other: t('kickLeft') }, v => ACT.do({ dataset: { t: v === 'other' ? 'left' : 'kick', n } }));
@@ -979,22 +1001,14 @@ const ACT = {
   discard() { save('live/current', null); seen.clear(); render(); },
   saveGame() {
     const { id, date, host, seats, actions, adj, began, done } = D.live.current, mins = Math.round((done - began) / 6e4), c = cfg(), rules = Object.fromEntries(['win', 'lose', 'best1', 'best2', 'best3', 'kick'].map(k => [k, c[k]]));
-    save('games/' + id, { date, host, seats, actions, adj, v: RULES, cfg: rules, winner: S.winner, rows: E.score(S, adj, rules), ...(mins > 0 && mins < 600 ? { mins } : {}), ...(openSeason() ? { season: openSeason().id } : {}), savedAt: Date.now() });
+    save('games/' + id, { date, host, seats, actions, adj, v: S.v, cfg: rules, winner: S.winner, rows: E.score(S, adj, rules), ...(mins > 0 && mins < 600 ? { mins } : {}), ...(openSeason() ? { season: openSeason().id } : {}), savedAt: Date.now() });
     save('live/current', null); seen.clear();
     ui.hist = 'evenings'; ui.eve = date; ui.game = null; toast(t('saved')); go('history'); // the evening's games and awards so far
   },
   role(b) {
-    const i = +b.dataset.i, r = b.dataset.r;
-    if (draft.seats[i].role === r) draft.seats[i].role = ''; // a second tap clears it
-    else {
-      // A role that is already full moves here from the seat that got it last, and that seat takes this one's old role.
-      const me = draft.seats[i], held = draft.seats.map((s, k) => k).filter(k => draft.seats[k].role === r), from = roleCount(r) < NEED[r] ? -1 : held.sort((x, y) => (draft.seats[y].at || 0) - (draft.seats[x].at || 0) || y - x)[0];
-      if (from >= 0) { draft.seats[from].role = me.role; toast(t(me.role ? 'swapped' : 'freed', { n: from + 1, x: t(me.role || r) })); }
-      me.role = r; me.at = Date.now();
-      keepDraft(); render();
-      if (from >= 0) FX.mark($('role-' + from + '-' + r).closest('li'), 'moved');
-      return;
-    }
+    const me = draft.seats[+b.dataset.i], r = b.dataset.r;
+    if (me.role === r) me.role = ''; // a second tap clears it
+    else if (roleCount(r) < NEED[r]) me.role = r;
     keepDraft(); render();
   },
   rest() { for (const s of draft.seats) s.role ||= 'citizen'; keepDraft(); render(); },
@@ -1021,15 +1035,15 @@ const ACT = {
   },
   player(b) { ui.backTo = ui.tab; ui.player = b.dataset.id; go('players'); },
   back() { ui.player = null; go(ui.backTo || 'players'); },
-  eve(b) { ui.edit = null; ui.eve = ui.eve === b.dataset.d ? null : b.dataset.d; ui.game = null; render(); },
+  eve(b) { ui.edit = null; ui.eve = ui.eve === b.dataset.d ? null : b.dataset.d; ui.game = null; stay(b); },
   hist(b) { ui.hist = b.dataset.k; render(); },
   goSeasons() { ui.hist = 'seasons'; go('history'); },
-  season(b) { ui.season = ui.season === b.dataset.id ? null : b.dataset.id; render(); },
+  season(b) { ui.season = ui.season === b.dataset.id ? null : b.dataset.id; stay(b); },
   seasonRating(b) { ui.period = b.dataset.id; ui.cols = 'main'; ui.sort = 'avg'; ui.dir = -1; go('rating'); },
   endSeason(b) { if (D.live.current) return; const id = b.dataset.id, last = seasonGames(id)[0]?.date || day(); save('seasons/' + id, { ...D.seasons[id], end: last > day() ? last : day() }); ui.season = id; toast(t('seasonEnded')); render(); },
   reopenSeason(b) { if (openSeason()) return; save('seasons/' + b.dataset.id, { ...D.seasons[b.dataset.id], end: null }); render(); },
   delSeason(b) { const id = b.dataset.id; ui.season = undefined; applyPlan([...seasonGames(id).map(g => { const { id: k, season, ...x } = g; return ['games/' + k, x]; }), ['seasons/' + id, null]], 'seasonDeleted'); },
-  openGame(b) { ui.edit = null; ui.hist = 'evenings'; ui.eve = D.games[b.dataset.id].date; ui.game = ui.game === b.dataset.id && ui.tab === 'history' ? null : b.dataset.id; if (ui.tab !== 'history') go('history'); else render(); },
+  openGame(b) { ui.edit = null; ui.hist = 'evenings'; ui.eve = D.games[b.dataset.id].date; ui.game = ui.game === b.dataset.id && ui.tab === 'history' ? null : b.dataset.id; if (ui.tab !== 'history') go('history'); else stay(b); },
   delHost(b) { saveHosts(hosts().filter((n, i) => i !== +b.dataset.i)); render(); }, // games they hosted keep the name
   editGame(b) { ui.edit = ui.edit === b.dataset.id ? null : b.dataset.id; render(); },
   delGame(b) { save('games/' + b.dataset.id, null); ui.edit = null; toast(t('gameDeleted')); render(); },
@@ -1087,6 +1101,8 @@ const FORM = {
 };
 function go(tab) { if (location.hash === '#' + tab) render(); else location.hash = tab; scrollTo(0, 0); }
 // On a phone the console is above the seats: bring it back after each step.
+// Opening one evening closes another above it: the header that was tapped keeps its place on the screen.
+function stay(b) { const id = b.id, y = b.getBoundingClientRect().top; render(); const x = id && $(id)?.closest('article, .match'); if (x) scrollBy(0, x.getBoundingClientRect().top + x.clientTop - y); } // the card, because its header may be stuck to the top of the window
 function toTop() { const c = document.querySelector('.console, .verdict'); if (c && c.getBoundingClientRect().top < 0) c.scrollIntoView({ block: 'start' }); }
 
 document.addEventListener('click', e => {
@@ -1125,7 +1141,7 @@ document.addEventListener('change', e => {
   if (x.dataset.in !== 'adj') return;
   const gid = x.dataset.g, n = x.dataset.n, src = gid ? D.games[gid] : D.live.current;
   const adj = { ...src.adj, [n]: { ...src.adj?.[n], [x.dataset.k]: Math.max(0, +x.value || 0) } };
-  const s = E.replay(src.seats, src.actions, gid ? src.v : RULES), rows = E.score(s, adj, gid ? src.cfg : cfg(), src.src);
+  const s = E.replay(src.seats, src.actions, gid ? src.v : rulesOf(src)), rows = E.score(s, adj, gid ? src.cfg : cfg(), src.src);
   if (gid) save('games/' + gid, { ...src, adj, rows }); else writeLive({ adj });
   $(`total${gid}-${n}`).textContent = num(rows[n - 1].total);
   dirty = true;

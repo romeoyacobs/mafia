@@ -2,13 +2,14 @@
 // so undo is "drop the last action" and a saved game keeps its full protocol.
 const Engine = (() => {
   const DEFAULTS = { club: 'Coldborn Mafia Club Winnipeg', win: 2, lose: 1, best1: 0.2, best2: 0.5, best3: 0.8, kick: 0.5, share: 30, auto: true, fx: true, sound: true };
-  const TIME = { speech: 60, debate: 30, lastword: 60, best: 20, don: 20, sheriff: 20 };
+  const TIME = { speech: 60, debate: 30, lastword: 60, best: 20, don: 20, sheriff: 20, meet: 60, wave: 10 };
   const isBlack = r => r === 'mafia' || r === 'don';
   const r2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
 
   const REMOVED = ['fouls', 'tech', 'kick', 'left']; // 4 fouls, 2 technical fouls, broke the rules, walked away
 
   // v 2: a removal costs the table a vote. Games saved before that rule have no v and replay the old way.
+  // v 3: the game opens at night: the mafia meets, then the sheriff waves to the host. Day 1 comes after that.
   function start(seats, v = 2) {
     const s = {
       v, off: [], gone: [], // off: days without a vote; gone: who was removed since the last step
@@ -16,7 +17,7 @@ const Engine = (() => {
       day: 1, phase: '', order: [], turn: 0, ballot: null, queue: [], qi: 0, after: '',
       days: [], best: null, winner: null, note: null, log: []
     };
-    startDay(s);
+    if (v > 2) { rec(s); s.phase = 'meet'; } else startDay(s);
     return s;
   }
 
@@ -26,10 +27,11 @@ const Engine = (() => {
   const cands = s => rec(s).noms.filter(x => !x.gone).map(x => x.c);
   const speaker = s => s.phase === 'speech' ? s.order[s.turn] : s.phase === 'debate' || s.phase === 'lastword' ? s.queue[s.qi] : s.phase === 'best' ? s.best.by : null;
   const muted = (s, n) => seat(s, n).muteDay === s.day;
-  const isNight = s => ['mafia', 'don', 'sheriff'].includes(s.phase);
+  const isNight = s => ['mafia', 'don', 'sheriff', 'meet', 'wave'].includes(s.phase);
+  const opening = s => s.phase === 'meet' || s.phase === 'wave';
   const holder = (s, role) => s.seats.find(x => x.role === role);
   // Messages are codes with values, k = key in i18n.js, so the page can say them in any language.
-  const log = (s, k, v = {}) => s.log.push({ day: s.day, night: isNight(s), k, ...v });
+  const log = (s, k, v = {}) => s.log.push({ day: opening(s) ? 0 : s.day, night: isNight(s), k, ...v });
 
   function startDay(s) {
     rec(s);
@@ -141,6 +143,8 @@ const Engine = (() => {
 
   function next(s) {
     switch (s.phase) {
+      case 'meet': if (holder(s, 'sheriff').alive) s.phase = 'wave'; else startDay(s); return true;
+      case 'wave': return startDay(s), true;
       case 'speech': return nextSpeaker(s), true;
       case 'vote':
         if (s.ballot.i < s.ballot.cands.length - 1) s.ballot.i++; else closeVote(s);
@@ -177,7 +181,7 @@ const Engine = (() => {
     log(s, 'foul', { n, f: x.fouls });
     if (x.fouls === 3) {
       // The minute still ahead of them is the one they lose: today's if they have not spoken yet, else tomorrow's.
-      const morning = s.phase === 'best' || (s.phase === 'lastword' && s.after === 'day');
+      const morning = opening(s) || s.phase === 'best' || (s.phase === 'lastword' && s.after === 'day');
       const waiting = s.phase === 'speech' && s.order.indexOf(n) > s.turn;
       x.muteDay = morning || waiting ? s.day : s.day + 1;
     }
@@ -310,7 +314,7 @@ const Engine = (() => {
         startNight(s, { k: 'skipped' });
         return true;
       case 'shot': {
-        if (s.phase !== 'mafia' || rec(s).night.both || (a.n && !live(a.n))) return false;
+        if (s.phase !== 'mafia' || rec(s).night.both || (a.n && !(a.n >= 1 && a.n <= 10))) return false; // an empty chair is a fair target: a sure miss
         const team = alive(s).filter(x => isBlack(x.role) && (!a.by || x.n === a.by));
         if (!team.length) return false;
         for (const x of team) rec(s).night.shots[x.n] = a.n;
@@ -318,7 +322,7 @@ const Engine = (() => {
       }
       case 'check':
         if (s.phase !== 'don' && s.phase !== 'sheriff') return false;
-        if (!holder(s, s.phase).alive || !(a.n >= 1 && a.n <= 10) || holder(s, s.phase).n === a.n) return false;
+        if (!holder(s, s.phase).alive || !(a.n >= 1 && a.n <= 10)) return false;
         rec(s).night[s.phase] = a.n;
         return true;
       case 'best':
@@ -397,6 +401,6 @@ const Engine = (() => {
     return left > 0 ? { games: left } : null;
   }
 
-  return { REMOVED, noVote, DEFAULTS, TIME, isBlack, r2, start, apply, replay, score, stats, awards, banLeft, alive, cands, speaker, muted, isNight, holder, rec, seat };
+  return { REMOVED, noVote, DEFAULTS, TIME, isBlack, r2, start, apply, replay, score, stats, awards, banLeft, alive, cands, speaker, muted, isNight, opening, holder, rec, seat };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;

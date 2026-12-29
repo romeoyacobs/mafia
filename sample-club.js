@@ -5,7 +5,7 @@ function dice(seed) { let x = seed; return () => { x = x + 0x6D2B79F5 | 0; let t
 const mix = (a, r) => { a = [...a]; for (let i = a.length - 1; i; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 // One full game. talk(playerId, day) gives the seconds somebody speaks.
 function playGame(seats, r, talk = () => 40) {
-  const s = E.start(seats, 2), acts = [], pick = a => a[Math.floor(r() * a.length)], go = a => { if (!E.apply(s, a)) return false; acts.push(a); return true; }, black = n => E.isBlack(E.seat(s, n).role);
+  const s = E.start(seats, 3), acts = [], pick = a => a[Math.floor(r() * a.length)], go = a => { if (!E.apply(s, a)) return false; acts.push(a); return true; }, black = n => E.isBlack(E.seat(s, n).role);
   for (let i = 0; i < 900 && s.phase !== 'over'; i++) {
     const live = E.alive(s).map(x => x.n), me = E.speaker(s), next = { t: 'next' };
     if (s.phase === 'speech') {
@@ -32,7 +32,7 @@ function sampleClub(names, { evenings = 12, perEvening = 3, seed = 7, first = '2
     for (let g = 0; g < perEvening; g++) {
       const cast = mix(CAST, r), seats = mix(here, r).slice(0, 10).map((i, n) => ({ p: 'p' + i, name: names[i], role: cast[n] })), { actions, s } = playGame(seats, r, talk), adj = {};
       for (const n of mix([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], r).slice(0, 4)) adj[n] = { bonus: Math.ceil(r() * 6) / 10 };
-      games['g' + k++] = { date, host, seats, actions, adj, v: 2, cfg: RULES, winner: s.winner, rows: E.score(s, adj, RULES), mins: 35 + Math.round(r() * 30), savedAt: k, ...(season ? { season } : {}) };
+      games['g' + k++] = { date, host, seats, actions, adj, v: 3, cfg: RULES, winner: s.winner, rows: E.score(s, adj, RULES), mins: 35 + Math.round(r() * 30), savedAt: k, ...(season ? { season } : {}) };
     }
   }
   return { players, games };
