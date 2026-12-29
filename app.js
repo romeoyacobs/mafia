@@ -671,7 +671,7 @@ function newMedals(d) {
   }
   return out.sort((x, y) => y[1].length - x[1].length);
 }
-const freshMedals = d => { const list = newMedals(d); return list.length ? fold('fresh-' + d, t('newMedals', { n: list.reduce((n, x) => n + x[1].length, 0) }), `<div class="fresh">${list.map(([id, won]) => `<div><button class="link who3" data-act="player" data-id="${id}">${avatar(D.players[id].name)}<b>${h(D.players[id].name)}</b></button><span>${won.map(m => `<span class="won">${coin(m)}<span>${t('md_' + m.k)}<small>${t('lvl' + m.level)}</small></span></span>`).join('')}</span></div>`).join('')}</div>`, d === day()) : ''; };
+const freshMedals = d => { const list = newMedals(d); return list.length ? fold('fresh-' + d, t('newMedals', { n: list.reduce((n, x) => n + x[1].length, 0) }), `<div class="newmedals">${list.map(([id, won]) => `<div><button class="link who3" data-act="player" data-id="${id}">${avatar(D.players[id].name)}<b>${h(D.players[id].name)}</b></button><span>${won.map(m => `<span class="won">${coin(m)}<span>${t('md_' + m.k)}<small>${t('lvl' + m.level)}</small></span></span>`).join('')}</span></div>`).join('')}</div>`, d === day()) : ''; };
 
 const NUMS = { // [heading, value, text]
   sp: ['nSpeech', x => x.r?.sN ? x.r.sSec / x.r.sN : null, secs], put: ['nNoms', x => x.r?.turns ? x.r.noms / x.r.turns : null, pct], hit: ['nRight', x => x.r?.voteRed ? x.r.voteHit / x.r.voteRed : null, pct], out: ['nVoted', x => x.r ? x.r.voted / x.r.g : null, pct], kill: ['nKilled', x => x.r ? x.r.killed / x.r.g : null, pct], life: ['nAlive', x => x.r ? x.r.alive / x.r.g : null, pct],
