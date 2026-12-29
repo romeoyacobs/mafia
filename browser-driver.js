@@ -67,7 +67,7 @@ async function launch() {
   };
 
   // open({ data, live, viewer, storage, lang, hash, width }): data = a local copy's data, live = the live app's collections
-  me.open = async ({ data, live, viewer, storage = {}, lang = 'en', hash = '', width = 1280, height = 900, fonts, folder } = {}) => {
+  me.open = async ({ data, live, viewer, storage = {}, lang = 'en', hash = '', width = 1280, height = 900, fonts, folder, page = 'index.html' } = {}) => {
     const { browserContextId } = await send('Target.createBrowserContext'), { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId }), { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
     const s = (m, x) => send(m, x, sessionId), p = { errors: [] };
     pages.set(sessionId, p);
@@ -83,7 +83,7 @@ async function launch() {
     p.until = async (f, ...a) => { for (let i = 0; i < 100; i++) { try { const v = await p.eval(f, ...a); if (v) return v; } catch (e) { if (i > 95) throw e; } await wait(30); } throw Error('Never happened: ' + f + ' ' + JSON.stringify(a)); };
     p.size = (w, hgt = 900) => s('Emulation.setDeviceMetricsOverride', { width: w, height: hgt, deviceScaleFactor: 1, mobile: w < 700 });
     p.go = async h => { await p.eval(x => { location.hash = x; }, h); await wait(40); };
-    p.load = async h => { await p.keep(); await s('Page.navigate', { url: `${folder ? require('node:url').pathToFileURL(path.join(__dirname, 'index.html')) : base}?${++seq}#${h}` }); await wait(80); await p.until(() => !document.querySelector('#main .loading') && !!document.querySelector('#main h1')); };
+    p.load = async h => { await p.keep(); await s('Page.navigate', { url: `${folder ? require('node:url').pathToFileURL(path.join(__dirname, page)) : base + (page === 'index.html' ? '' : page)}?${++seq}#${h}` }); await wait(80); await p.until(() => !document.querySelector('#main .loading') && !!document.querySelector('#main h1')); };
     p.keep = async () => { for (const k of await p.eval(() => window.T ? [...T.acts] : [])) me.done.add(k); };
     // Taps like a person: the button has to be there and switched on.
     p.click = async (sel, n = 0) => { await p.eval((q, i) => { const b = document.querySelectorAll(q)[i]; if (!b) throw Error('Not on the page: ' + q); if (b.disabled) throw Error('Switched off: ' + q); b.click(); }, sel, n); await wait(12); };

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Example club</title>
+<meta name="claude:search" content="The Coldborn Mafia Club Winnipeg app: a club manager and live host console for the intellectual (sport) Mafia game with ten seats. The host seats players, runs timed speeches, fouls, nominations, votes, debates, night shots and checks, then scores the game. It keeps a rating with a qualifying line, player profiles, attendance, bans and full game protocols. White page with red and black role cards, ten seats around a central timer, and a navy header with the club shield. The table turns dark at night, and shots, checks, votes and wins are animated. In English and Ukrainian (українською). Also known as a Mafia or Werewolf moderator, judge's assistant or league table.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans+Extra+Condensed:wght@700&family=Fira+Sans:wght@400;600;700&display=swap">
+<link rel="icon" type="image/webp" href="logo.webp">
+<link rel="artifact-thumbnail" href="thumb.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <a id="home" href="#rating"><i></i><span id="club">Coldborn Mafia Club Winnipeg</span></a>
+  <nav id="tabs" aria-label="Sections"></nav>
+  <span id="status" role="status"></span>
+  <span class="lang" role="group" aria-label="Language / Мова"><button data-act="lang" data-l="en" lang="en" aria-label="English">EN</button><button data-act="lang" data-l="uk" lang="uk" aria-label="Українська">УКР</button></span>
+  <a id="help" href="#help" aria-label="User guide">?</a>
+  <a id="gear" href="#rules" aria-label="Club rules"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></a>
+  <span class="claude"><claude-people></claude-people><claude-comment></claude-comment><claude-share></claude-share></span>
+</header>
+<main id="main"><div class="loading"><img src="logo.webp" alt="" width="220" height="220"><p>Opening the club…</p></div></main>
+<div id="toast" role="status" hidden></div>
+<!-- Made from index.html by make-example.js -->
+<script>window.CLUB_EXAMPLE = true;</script>
+<script src="engine.js"></script>
+<script src="insight.js"></script>
+<script src="i18n.js"></script>
+<script src="fx.js"></script>
+<script src="guide.js"></script>
+<script src="card.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

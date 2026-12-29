@@ -343,6 +343,13 @@ T('evening: new achievements are listed with their level', async () => {
   const c = rich(), first = Object.values(c.games).map(g => g.date).sort()[0], p = await open({ live: c, hash: 'history' }); if (!await p.has('#share-' + first)) await p.click('#eve-' + first);
   await p.eval(d => { document.querySelector(`[data-keep=fresh-${d}]`).open = true; }, first); assert.match(await p.text('.fresh'), /Bronze/); await p.click('.fresh [data-act=player]'); assert(await p.has('#prof-medals')); await p.close();
 });
+T('example club: opens with everything filled in and never touches the real club', async () => {
+  const ex = require('./make-example.js'), file = fs.readFileSync(path.join(__dirname, 'example/example-club.json'), 'utf8'); eq(JSON.parse(file), ex.makeExample(), 'run make-example.js again'); assert.equal(fs.readFileSync(path.join(__dirname, 'example.html'), 'utf8'), ex.page(), 'run make-example.js again');
+  const p = await open({ data: played(), folder: true, page: 'example.html', hash: 'players' }); eq(await p.eval(() => document.querySelectorAll('.people tbody tr').length), 16); assert.match(await p.text('#status'), /Example/);
+  await p.click('[data-act=player][data-id=p3]'); await p.click('#prof-play'); assert.match(await p.text('main'), /Average speech/); await p.go('history'); await p.click('#hist-seasons'); assert.match(await p.text('main'), /Сезон 1/);
+  eq(await p.eval(() => Object.keys(JSON.parse(localStorage.getItem('mafia-data')).games).sort()), ['g1', 'g2', 'g3']); await p.close();
+  const q = await open({ data: { players: {} }, hash: 'rules' }); await q.file('#b-file', 'example-club.json', file); assert.match(await q.text('main'), /16 players, 48 games/); await q.click('#b-add'); eq(Object.keys((await q.db()).games).length, 48); await q.close();
+});
 T('backup: speech times and game length survive saving and loading', async () => {
   const c = rich(), p = await open({ data: { ...c, visits: {}, live: {}, club: {}, seasons: {} }, hash: 'rules' }); await p.click('#b-save'); await p.until(() => T.files.length === 1); const text = await p.eval(() => T.files[0].text); await p.close();
   const q = await open({ data: { players: {} }, hash: 'rules' }); await q.file('#b-file', 'x.json', text); await q.click('#b-add');

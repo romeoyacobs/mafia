@@ -43,7 +43,8 @@ const D = Object.fromEntries(COLS.map(c => [c, {}]));
 let files = null, incoming = null; // files: how this page may save files; incoming: a checked backup waiting for a choice
 let db = null, mode = 'loading', canEdit = true;
 const pending = new Map();
-const local = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const EXAMPLE = !!window.CLUB_EXAMPLE, shelf = k => (EXAMPLE ? 'example-' : '') + k; // example.html: an invented club, kept apart from the real one
+const local = { get(k, d) { try { return JSON.parse(localStorage.getItem(shelf(k))) ?? d; } catch { return d; } }, set(k, v) { try { v === null ? localStorage.removeItem(shelf(k)) : localStorage.setItem(shelf(k), JSON.stringify(v)); } catch {} } };
 
 const cfg = () => ({ ...E.DEFAULTS, ...D.club.settings });
 const players = () => Object.entries(D.players).map(([id, p]) => ({ ...p, id }));
@@ -81,7 +82,7 @@ async function flush(path, q) {
   pending.delete(path);
 }
 let statusKey = '';
-const status = k => { statusKey = k; $('status').textContent = k && k !== 'localOnly' ? t(k) : ''; }; // where a local copy keeps its data is said in Settings
+const status = k => { statusKey = k; $('status').textContent = k && k !== 'localOnly' ? t(k) : EXAMPLE ? t('exampleOn') : ''; }; // where a local copy keeps its data is said in Settings
 
 async function connect() {
   if (!window.claude?.use) return openLocal();
@@ -122,7 +123,7 @@ function openLocal() {
     }
     recover(); render();
   };
-  s.src = 'data.js'; s.onload = s.onerror = done;
+  s.src = EXAMPLE ? 'example/club-data.js' : 'data.js'; s.onload = s.onerror = done;
   document.head.append(s);
 }
 // A game in progress is also kept on this device, in case the last moves never reached the database.
@@ -883,7 +884,7 @@ async function applyPlan(list, msg = 'loaded') {
   if (mode === 'local') {
     for (const [path, v] of list) put(...path.split('/'), v);
     local.set('mafia-data', D);
-    if (localStorage.getItem('mafia-data') !== JSON.stringify(D)) { render(); return toast(t('full')); }
+    if (localStorage.getItem(shelf('mafia-data')) !== JSON.stringify(D)) { render(); return toast(t('full')); }
   } else {
     status('loadingFile');
     for (const [path, v] of list) { save(path, v); while (pending.size > 8) await new Promise(r => setTimeout(r, 40)); }
@@ -947,7 +948,7 @@ const ACT = {
     if (x && seen.get(x.key) === l.actions.length) { seen.delete(x.key); return render(); } // back to the result screen
     if (l.actions.length) { writeLive({ actions: l.actions.slice(0, -1) }); render(); }
   },
-  backup() { offer(`coldborn-mafia-${day()}.json`, JSON.stringify({ app: 'coldborn-mafia', version: 1, savedAt: new Date().toISOString(), settings: cfg(), players: D.players, games: D.games, visits: D.visits, seasons: D.seasons, hosts: hosts(), live: D.live.current || null }, null, 1)); },
+  backup() { offer(`${EXAMPLE ? 'example' : 'coldborn'}-mafia-${day()}.json`, JSON.stringify({ app: 'coldborn-mafia', version: 1, savedAt: new Date().toISOString(), settings: cfg(), players: D.players, games: D.games, visits: D.visits, seasons: D.seasons, hosts: hosts(), live: D.live.current || null }, null, 1)); },
   csvRating() { const { top, low } = ratingData(), line = (x, i) => [i, x.name, ...ALL_COLS.map(c => { const v = c[2](x); return v === null ? '' : E.r2(v); })]; offer(`coldborn-rating-${day()}.csv`, csv([['#', t('pick'), ...ALL_COLS.map(c => (c[4] ? t(c[4]) + ': ' : '') + t(c[1]))], ...top.map((x, i) => line(x, i + 1)), ...low.map(x => line(x, ''))])); },
   csvGames() { offer(`coldborn-games-${day()}.csv`, csv([['date', 'host', 'colSeat', 'pick', 'colRole', 'colResult', 'bestguess', 'bonus', 'pen', 'total'].map(k => t(k)), ...games().flatMap(g => g.rows.map(r => [g.date, g.host, r.n, pname(r.p, r.name), t(r.role), t(r.win ? 'won' : 'lost'), r.best || 0, r.bonus || 0, r.pen || 0, E.r2(r.total)]))])); },
   pickFile() { $('b-file').click(); },
