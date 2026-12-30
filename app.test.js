@@ -377,7 +377,7 @@ T('evening: new achievements are listed with their level', async () => {
   await p.eval(d => { document.querySelector(`[data-keep=fresh-${d}]`).open = true; }, first); assert.match(await p.text('.newmedals'), /Bronze/); await p.click('.newmedals [data-act=player]'); assert(await p.has('#prof-medals')); await p.close();
 });
 T('example club: opens with everything filled in and never touches the real club', async () => {
-  const ex = require('./make-example.js'), file = fs.readFileSync(path.join(__dirname, 'example/example-club.json'), 'utf8'); eq(JSON.parse(file), ex.makeExample(), 'run make-example.js again'); assert.equal(fs.readFileSync(path.join(__dirname, 'example.html'), 'utf8'), ex.page(), 'run make-example.js again');
+  const ex = require('./make-example.js'), file = fs.readFileSync(path.join(__dirname, 'example/example-club.json'), 'utf8'); eq(JSON.parse(file), ex.makeExample(), 'run make-example.js again'); assert(Object.values(JSON.parse(file).games).every(g => Object.keys(g.notes).length > 1)); assert.equal(fs.readFileSync(path.join(__dirname, 'example.html'), 'utf8'), ex.page(), 'run make-example.js again');
   const p = await open({ data: played(), folder: true, page: 'example.html', hash: 'players' }); eq(await p.eval(() => document.querySelectorAll('.people tbody tr').length), 16); assert.match(await p.text('#status'), /Example/);
   await p.click('[data-act=player][data-id=p3]'); await p.click('#prof-play'); assert.match(await p.text('main'), /Average speech/); await p.go('history'); await p.click('#hist-seasons'); assert.match(await p.text('main'), /Сезон 1/);
   eq(await p.eval(() => Object.keys(JSON.parse(localStorage.getItem('mafia-data')).games).sort()), ['g1', 'g2', 'g3']); await p.close();
