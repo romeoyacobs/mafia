@@ -33,6 +33,12 @@ const GUIDE = {
       <tr><td>A second player on the same day</td><td>One more day without a vote, and no more than that</td></tr>
       <tr><td>The player was already shot that night</td><td>They count as killed too, and the next vote goes ahead</td></tr></tbody></table>
       <p>A vote has a result once one candidate has more than half of the table.</p>`],
+    ['notes', 'Notes about players', `<ul>
+      <li>Tap the pencil on a seat, type anything about that player and press [[noteAdd]] or Enter. On a keyboard, N opens a note for the speaker.</li>
+      <li>The note is put away until the end, so it doesn’t get in your way. You can add as many as you like. The pencil turns yellow once a player has a note.</li>
+      <li>If you go on without pressing the button, what you typed is added by itself. [[undo]] doesn’t change notes.</li>
+      <li>After the game, and on the [[points]] page, all of a player’s notes are under their name by round, next to [[bonus]] and [[pen]]. You can correct them there.</li>
+      <li>Saved games and backup files keep the notes. They aren’t in the picture for sharing.</li></ul>`],
     ['vote', 'Voting', `<ul>
       <li>First read the candidates aloud, then press [[startVote]].</li>
       <li>For each candidate, tap the numbers of the raised hands. A second tap takes the hand back. Everyone who hasn’t voted goes to the last candidate.</li>
@@ -131,6 +137,12 @@ const GUIDE = {
       <tr><td>Другий гравець того самого дня</td><td>Ще один день без голосування, але не більше</td></tr>
       <tr><td>У гравця вже влучили цієї ночі</td><td>Він вважається і вбитим, наступне голосування відбувається</td></tr></tbody></table>
       <p>Голосування має результат, коли за одного кандидата більше половини столу.</p>`],
+    ['notes', 'Нотатки про гравців', `<ul>
+      <li>Торкніться олівця на місці гравця, напишіть про нього будь-що й натисніть [[noteAdd]] або Enter. На клавіатурі N відкриває нотатку про того, хто говорить.</li>
+      <li>Нотатка ховається до кінця гри, щоб не заважати. Додавайте скільки завгодно. Коли в гравця є нотатка, олівець жовтий.</li>
+      <li>Якщо піти далі, не натиснувши кнопку, написане додасться саме. [[undo]] нотаток не змінює.</li>
+      <li>Після гри та на сторінці [[points]] усі нотатки про гравця зібрано за днями під його ім’ям, поруч із [[bonus]] і [[pen]]. Там їх можна виправити.</li>
+      <li>Збережені ігри та резервні копії зберігають нотатки. У картинці для соцмереж їх немає.</li></ul>`],
     ['vote', 'Голосування', `<ul>
       <li>Спершу оголосіть кандидатів, потім натисніть [[startVote]].</li>
       <li>Для кожного кандидата позначте номери піднятих рук. Повторний дотик знімає голос. Усі, хто не проголосував, ідуть останньому кандидату.</li>
@@ -204,6 +216,7 @@ const PICS = {
   seat: [['seat', 900, 560, true, ['Choose a player and give roles: a full role turns gray', 'Оберіть гравця та призначте ролі: розібрана роль стає сірою']]],
   day: [['day', 940, 560, true, ['The speaker puts a player on vote, then the next one speaks', 'Гравець виставляє кандидата, потім говорить наступний']]],
   fouls: [['fouls', 940, 560, true, ['A foul, a technical foul and a removal', 'Фол, технічний фол і видалення']]],
+  notes: [['notes', 1180, 640, false, ['A note while the player speaks', 'Нотатка під час промови']], ['notes-end', 1000, 760, false, ['All notes together with the points', 'Усі нотатки разом із балами']]],
   vote: [['vote', 940, 560, true, ['From the list of candidates to the result', 'Від оголошення кандидатів до результату']]],
   night: [['night', 940, 560, true, ['Shots, both checks and the morning', 'Постріли, дві перевірки й ранок']]],
   end: [['end', 1000, 760, false, ['The result and the points table', 'Результат і таблиця балів']]],

@@ -200,8 +200,8 @@ T('night: guns on the target, split shots, best guess', async () => {
 });
 T('the whole table fits a laptop screen at every step of the game', async () => {
   const long = NAMES.map((n, i) => i % 3 ? n : n + ' the Very Long Nickname'), bad = [];
-  for (const [w, h] of [[1366, 625], [1280, 585], [1093, 500], [1024, 640], [900, 600], [1536, 730], [1920, 950]]) for (const lang of ['uk', 'en']) {
-    const live = running(); live.current.seats.forEach((s, i) => { s.name = long[i]; }); const c = played({ live }); c.club.settings = { ...E.DEFAULTS, fx: false }; NAMES.forEach((n, i) => { c.players['p' + (i + 1)].name = long[i]; });
+  for (const [w, h] of [[1366, 625], [1280, 585], [1093, 500], [1024, 640], [900, 600], [1536, 730], [1600, 820], [1920, 950]]) for (const lang of ['uk', 'en']) {
+    const live = running([], { notes: { 5: { 0: { r: [2, 3, 4, 6], b: [9, 10], t: 'A long remark about the way this player spoke, looked and voted during the round' } } } }); live.current.seats.forEach((s, i) => { s.name = long[i]; }); const c = played({ live }); c.club.settings = { ...E.DEFAULTS, fx: false }; NAMES.forEach((n, i) => { c.players['p' + (i + 1)].name = long[i]; });
     const p = await open({ live: c, lang, width: w, height: h });
     const fit = async step => { for (const x of await p.eval(() => { const out = [], H = innerHeight, box = q => document.querySelector(q).getBoundingClientRect(), in_ = (a, b) => a.top >= b.top - 1 && a.bottom <= b.bottom + 1 && a.left >= b.left - 1 && a.right <= b.right + 1;
         if (scrollY || box('.table').bottom > H) out.push('table ends at ' + Math.round(box('.table').bottom) + ' of ' + H); const m = document.querySelector('.mid'); if (m.scrollHeight > m.clientHeight + 1) out.push('console middle ' + m.scrollHeight + ' in ' + m.clientHeight); if (!in_(box('#next'), box('.console'))) out.push('next is outside');
@@ -212,7 +212,7 @@ T('the whole table fits a laptop screen at every step of the game', async () => 
         const tab = getComputedStyle(document.querySelector('.switch [aria-pressed=true]')), light = c => c.match(/\d+/g).slice(0, 3).reduce((n, x) => n + +x, 0); if (Math.abs(light(tab.color) - light(tab.backgroundColor)) < 380) out.push('the chosen tab is unreadable');
         return out; })) bad.push(`${w}x${h} ${lang} ${step}: ${x}`); if (process.env.SHOTS) await p.shot(`${process.env.SHOTS}/${w}x${h}-${lang}-${step.replace(/\W+/g, '-')}.png`); };
     if (lang === 'uk') { live.current.v = 3; live.current.id = 'live2'; const q = await open({ live: { ...c, live }, lang, width: w, height: h }), old = p.eval; p.eval = q.eval; await fit('meet'); await q.next(); await fit('wave'); p.eval = old; await q.close(); }
-    await fit('start'); for (let i = 1; i <= 10; i++) { await p.click('#nom-' + (i % 10 + 1)); if (i === 9) { await p.click('#foul-3'); await fit('nominated'); } if (i < 10) await p.next(); }
+    await fit('start'); await p.click('#note-5'); await fit('note'); await p.click('#note-no'); for (let i = 1; i <= 10; i++) { await p.click('#nom-' + (i % 10 + 1)); if (i === 9) { await p.click('#foul-3'); await fit('nominated'); } if (i < 10) await p.next(); }
     await p.next(); await fit('announce'); await p.next(); for (const n of [1, 2, 3, 4, 5]) await p.click('#vote-' + n); await fit('vote'); await p.next(); for (const n of [6, 7, 8, 9, 10]) await p.click('#vote-' + n); await p.next(9); await fit('tie'); await p.next(); await fit('debate'); await p.next(2);
     for (const n of [1, 2, 3, 4, 5]) await p.click('#vote-' + n); await p.next(2); await fit('tie again'); await p.next(); await p.click('#raise-1'); await fit('raise'); await p.next();
     await fit('night'); await p.click('#shot1-5'); await p.click('#shot2-5'); await p.click('#shot3-6'); await fit('split shots'); await p.click('#shot-5'); await fit('shots'); await p.next(); await p.click('#check-4'); await fit('don'); await p.next(); await p.click('#check-2'); await fit('sheriff'); await p.next(); await fit('killed'); await p.next(); await p.click('#best-2'); await fit('best guess'); await p.next(); await fit('last minute'); await p.next(); await fit('day 2');
@@ -387,6 +387,21 @@ T('backup: speech times and game length survive saving and loading', async () =>
   const c = rich(), p = await open({ data: { ...c, visits: {}, live: {}, club: {}, seasons: {} }, hash: 'rules' }); await p.click('#b-save'); await p.until(() => T.files.length === 1); const text = await p.eval(() => T.files[0].text); await p.close();
   const q = await open({ data: { players: {} }, hash: 'rules' }); await q.file('#b-file', 'x.json', text); await q.click('#b-add');
   const d = await q.db(); eq(d.games.g0.actions, c.games.g0.actions); eq(d.games.g0.mins, c.games.g0.mins); await q.close();
+});
+T('notes: typed during the game, put away, together with the points, saved and backed up', async () => {
+  const p = await open({ data: played({ live: running([], { v: 3 }) }) }), note = async () => (await p.db()).live.current.notes, line = t => ({ r: [], b: [], t });
+  await p.click('#note-4'); assert.equal(await p.eval(() => document.activeElement.id), 'note-text'); await p.type('#note-text', 'Nervous'); await p.click('#note-add'); eq(await note(), { 4: { 0: line('Nervous') } }); assert.match(await p.toast(), /Note added: 4 Dan/); assert(!await p.has('.notebox')); assert(!(await p.text('.table')).includes('Nervous')); await p.next(2);
+  await p.click('#note-4'); assert.equal(await p.eval(() => document.getElementById('note-text').value), ''); await p.type('#note-text', 'Trusts 2, 3'); await p.key('Enter'); assert(!await p.has('.notebox')); assert.match(await console_(p), /Day 1.*1 Ann/); // Enter in a note is not the next step
+  await p.click('#note-4'); await p.type('#note-text', 'Says 10 is <b>mafia</b>'); await p.next(); assert.match(await console_(p), /2 Bob/); assert(!await p.has('.notebox')); eq((await note())[4], { 0: line('Nervous'), 1: line('Trusts 2, 3\nSays 10 is <b>mafia</b>') }); // going on keeps what was typed
+  await p.eval(() => document.activeElement.blur()); await p.key('n', 'KeyN'); assert.match(await p.text('.notebox'), /2 Bob/); assert.equal(await p.eval(() => document.getElementById('note-text').value), ''); await p.type('#note-text', 'no'); await p.click('#note-no'); assert(!(await note())[2]);
+  await p.click('#note-3'); await p.type('#note-text', 'three'); await p.click('#note-5'); assert.match(await p.text('.notebox'), /5 Eve/); eq((await note())[3], { 1: line('three') }); await p.click('#note-5'); assert(await p.has('#note-4.on')); assert(!await p.has('#note-5.on'));
+  const n = (await acts(p)).length; await p.click('#undo'); assert.equal((await acts(p)).length, n - 1); assert.equal((await note())[4][1].t.split('\n').length, 2);
+  await p.click('#note-6'); await p.type('#note-text', 'half typed'); await p.load('game'); assert.equal((await note())[6][1].t, 'half typed');
+  await p.click('#play-menu'); await p.click('#endr'); await p.yes(); assert.match(await p.text('.notes'), /Day 1/); assert.equal(await p.eval(() => document.getElementById('noted-4-0').value), 'Nervous'); await p.type('#noted-4-0', 'Calm'); await p.type('#noted-6-1', ''); await p.eval(() => document.activeElement.blur()); await wait(450); assert(!await p.has('#noted-6-1')); assert(!await p.has('main .round b b'));
+  await p.click('#save'); const g = (await p.db()).games.live1; eq(g.notes, { 3: { 1: line('three') }, 4: { 0: line('Calm'), 1: line('Trusts 2, 3\nSays 10 is <b>mafia</b>') } });
+  await p.click('#open-live1'); assert.match((await p.all('.match .notes')).join(), /three.*Night 0 Calm Day 1 Trusts 2, 3 Says 10 is <b>mafia<\/b>/); for (const w of [360, 1280]) { await p.size(w); assert(await p.eval(() => document.documentElement.scrollWidth <= innerWidth), 'wide ' + w); }
+  await p.go('rules'); await p.click('#b-save'); await p.until(() => T.files.length === 1); const text = await p.eval(() => T.files[0].text); await p.close();
+  const q = await open({ data: { players: {} }, hash: 'rules' }); await q.file('#b-file', 'x.json', text); await q.click('#b-add'); eq((await q.db()).games.live1.notes, g.notes); await q.close();
 });
 /* ---------- Nothing left out ---------- */
 test('every action, form and field in the app was used by these tests', () => {

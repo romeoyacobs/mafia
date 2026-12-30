@@ -19,6 +19,7 @@ const ICONS = {
   trophy: '<path d="M6.500 2h11v2H22c0 4.600-1.900 7.200-5.200 7.800A6 6 0 0 1 13.300 15v3H17v4H7v-4h3.700v-3a6 6 0 0 1-3.500-3.200C3.900 11.200 2 8.600 2 4h4.500zM4.300 6c.3 1.900 1.100 3.100 2.400 3.600L6.500 6zm15.400 0h-2.200l-.2 3.600c1.300-.5 2.100-1.700 2.400-3.600z"/>',
   clock: '<path fill-rule="evenodd" d="M12 1.500a10.500 10.500 0 1 1 0 21 10.500 10.500 0 0 1 0-21zm-1.300 4.500v6.600l4.800 3.200 1.400-2.100-3.600-2.400V6z"/>',
   link: '<path d="M8 11.500a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8.500 0a3.300 3.300 0 1 0 0-6.600 3.300 3.300 0 0 0 0 6.600zM1 20.500C1 16 4 13 8 13s7 3 7 7.500zm15.300 0H23c0-4-2.400-7-6.200-7-1 0-1.800.2-2.600.6 1.400 1.600 2.200 3.800 2.100 6.400z"/>',
+  pen: '<path d="M16.500 1.800l5.700 5.700-2.700 2.700-5.700-5.700zM12.400 5.900l5.700 5.700L7.700 22H2v-5.700z"/>',
   skull: '<path fill-rule="evenodd" d="M12 1.500c5.500 0 9.500 3.800 9.500 9 0 3.200-1.500 5.600-4 7V22H6.500v-4.500c-2.500-1.400-4-3.800-4-7 0-5.200 4-9 9.500-9zM8.300 9a2.300 2.300 0 1 0 0 4.600 2.300 2.300 0 0 0 0-4.600zm7.400 0a2.300 2.300 0 1 0 0 4.600 2.300 2.300 0 0 0 0-4.600zM12 13.500L10.500 17h3z"/>',
   moon: '<path d="M14.500 2A10.500 10.500 0 1 0 22 15.500 9 9 0 0 1 14.500 2z"/>',
   eye: '<path fill-rule="evenodd" d="M12 4.500c5 0 9 3 11 7.500-2 4.500-6 7.500-11 7.500S3 16.500 1 12c2-4.500 6-7.500 11-7.500zM12 7.500a4.500 4.500 0 1 0 0 9 4.500 4.500 0 0 0 0-9zm0 2.300a2.200 2.200 0 1 1 0 4.400 2.200 2.200 0 0 1 0-4.400z"/>',
@@ -152,7 +153,7 @@ function route() {
   if (k === 'games') k = 'history';
   ui.tab = ROUTES.includes(k) && (k !== 'game' || canEdit) ? k : canEdit ? 'game' : 'rating';
 }
-const typing = () => document.activeElement?.matches('main input, main select');
+const typing = () => document.activeElement?.matches('main input, main select, main textarea');
 function later() { if (typing()) dirty = true; else render(); }
 addEventListener('focusout', () => setTimeout(() => { if (dirty && !typing()) render(); }, 400));
 
@@ -174,6 +175,7 @@ function render() {
   fixPeriod();
   const live = D.live.current;
   S = live ? E.replay(live.seats, live.actions, rulesOf(live)) : null;
+  if (!S || S.phase === 'over') { ui.note = 0; ui.noteText = ''; }
   FX.set(cfg().fx, cfg().sound);
   document.documentElement.classList.toggle('play', ui.tab === 'game' && !!S && S.phase !== 'over');
   document.documentElement.classList.toggle('nite', ui.tab === 'game' && !!S && S.phase !== 'over' && E.isNight(S));
@@ -442,6 +444,28 @@ function stage() {
     }
   }
 }
+/* The host's notes: { seat: { round: { t: text, one note per line } } }. Round 0 is the opening night. Written during the game, put away, and shown with the points.
+   They are not game steps, so Undo and the rules never touch them. r and b (seats called citizens or mafia) exist only in games noted with the first version. */
+const roundName = d => t(+d ? 'day' : 'night', { n: d });
+function setNote(n, d, text) {
+  const all = D.live.current.notes || {}, old = { r: [], b: [], ...all[n]?.[d] }, x = { ...old, t: text.trim() }, mine = { ...all[n] };
+  if (x.t || x.r.length || x.b.length) mine[d] = x; else delete mine[d];
+  const notes = { ...all, [n]: mine }; if (!Object.keys(mine).length) delete notes[n];
+  writeLive({ notes });
+}
+// Puts away what is being typed. Also called when the game moves on, so nothing typed is ever lost.
+function keepNote() {
+  const n = ui.note, x = (ui.noteText || '').trim(), d = n && S && (E.opening(S) ? 0 : S.day); ui.note = 0; ui.noteText = '';
+  if (!n || !x || !D.live.current) return false;
+  const old = D.live.current.notes?.[n]?.[d]?.t; setNote(n, d, old ? old + '\n' + x : x); toast(t('noteKept', { x: who(n) })); return true;
+}
+const noteBox = n => `<div class="notebox"><p><b>${icon('pen')} ${h(who(n))}</b></p><textarea id="note-text" data-in="note" rows="4" maxlength="500" placeholder="${t('noteText')}" aria-label="${h(t('noteFor', { x: who(n) }))}">${h(ui.noteText || '')}</textarea>
+  <div class="row"><button id="note-add" data-act="noteAdd">${t('noteAdd')}</button><button id="note-no" class="ghost" data-act="noteNo">${t('cancel')}</button></div></div>`;
+// One player's notes from every round together. While points are being given they can still be corrected.
+function noteLines(mine, s, n, edit) {
+  const say = (list, k) => list?.length ? `<span class="says ${k}">${icon(k)} ${list.map(c => `${c} ${E.isBlack(E.seat(s, c).role) === (k === 'mafia') ? '✓' : '✗'}`).join(', ')}</span>` : '';
+  return Object.keys(mine).sort((a, b) => a - b).map(d => { const x = mine[d]; return `<div class="round"><b>${roundName(d)}</b><div>${say(x.r, 'citizen')}${say(x.b, 'mafia')}${edit ? `<textarea id="noted-${n}-${d}" data-in="noted" data-n="${n}" data-d="${d}" rows="${x.t.split('\n').length}" maxlength="2000" aria-label="${h(t('noteFor', { x: who(n) }))}, ${roundName(d)}">${h(x.t)}</textarea>` : `<p>${h(x.t)}</p>`}</div></div>`; }).join('');
+}
 function seatCard(x) {
   const r = E.rec(S), chips = [], nom = r.noms.find(k => k.c === x.n && !k.gone), day = !E.isNight(S);
   if (x.alive && x.muteDay >= S.day) chips.push(`<span class="chip warn">${t('muted')}</span>`);
@@ -455,21 +479,21 @@ function seatCard(x) {
   const how = x.out && (E.REMOVED.includes(x.out.how) ? 'fouls' : x.out.how), stamp = x.out && (how === 'fouls' ? goneWhy(x.out.how) : t(how === 'voted' ? 'stampVoted' : 'stampKilled'));
   const guns = S.phase === 'mafia' ? Object.values(r.night.shots).filter(n => n === x.n).length : 0;
   const aimed = E.isNight(S) && (S.phase === 'mafia' ? guns > 0 : r.night?.[S.phase] === x.n);
-  return `<div id="s-${x.n}" class="seat ${aimed ? S.phase === 'mafia' ? 'aim' : 'scan' : ''} ${x.out ? 'by-' + how : ''} ${ui.hide ? '' : E.isBlack(x.role) ? 'black' : 'red'} ${E.speaker(S) === x.n ? 'now' : ''} ${x.alive ? '' : 'out'}" style="grid-area:s${x.n}">${x.out?.how === 'killed' ? `<span class="hole" aria-hidden="true">${FX.HOLE}</span>` : ''}<div class="top"><span class="no">${x.n}</span>${aimed ? `<span class="sight" ${guns ? `role="img" aria-label="${t('gunsOn', { n: guns })}"` : 'aria-hidden="true"'}>${guns ? icon('mafia').repeat(guns) : icon('aim')}</span>` : ''}<span class="who" title="${h(pname(x.p, x.name))}">${h(pname(x.p, x.name))}</span>${E.speaker(S) === x.n && !news() ? '<span class="talk" aria-hidden="true"><i></i><i></i><i></i><i></i></span>' : ''}${ui.hide ? '' : `<span class="mark" title="${t(x.role)}">${icon(x.role)}</span>`}</div>
+  return `<div id="s-${x.n}" class="seat ${aimed ? S.phase === 'mafia' ? 'aim' : 'scan' : ''} ${x.out ? 'by-' + how : ''} ${ui.hide ? '' : E.isBlack(x.role) ? 'black' : 'red'} ${E.speaker(S) === x.n ? 'now' : ''} ${x.alive ? '' : 'out'}" style="grid-area:s${x.n}">${x.out?.how === 'killed' ? `<span class="hole" aria-hidden="true">${FX.HOLE}</span>` : ''}<div class="top"><span class="no">${x.n}</span>${aimed ? `<span class="sight" ${guns ? `role="img" aria-label="${t('gunsOn', { n: guns })}"` : 'aria-hidden="true"'}>${guns ? icon('mafia').repeat(guns) : icon('aim')}</span>` : ''}<span class="who" title="${h(pname(x.p, x.name))}">${h(pname(x.p, x.name))}</span>${E.speaker(S) === x.n && !news() ? '<span class="talk" aria-hidden="true"><i></i><i></i><i></i><i></i></span>' : ''}<button class="pen ${D.live.current.notes?.[x.n] ? 'on' : ''}" id="note-${x.n}" data-act="note" data-n="${x.n}" aria-pressed="${ui.note === x.n}" title="${t('note')}" aria-label="${h(t('noteFor', { x: who(x.n) }))}">${icon('pen')}</button>${ui.hide ? '' : `<span class="mark" title="${t(x.role)}">${icon(x.role)}</span>`}</div>
     ${chips.length ? `<div class="chipset">${chips.join('')}</div>` : ''}
     ${stamp ? `<div class="stamp ${how}">${stamp}<small>${t(x.out.how === 'killed' ? 'night' : 'day', { n: x.out.day })}</small></div>` : S.phase === 'over' ? '' : `<button class="fouls" id="foul-${x.n}" data-act="do" data-t="foul" data-n="${x.n}" aria-label="${h(t('foulFor', { x: who(x.n) }))}, ${count(x.fouls, 'foul')}"><span>${t('foul')}</span>${[1, 2, 3, 4].map(i => `<i class="${x.fouls >= i ? 'on' : ''}"></i>`).join('')}</button><div class="penal"><button class="fouls tech" id="tech-${x.n}" data-act="do" data-t="tech" data-n="${x.n}" title="${t('techFull')}" aria-label="${h(t('techFor', { x: who(x.n) }))}, ${x.tech}/2"><span>${t('tech')}</span>${[1, 2].map(i => `<i class="${x.tech >= i ? 'on' : ''}"></i>`).join('')}</button><button class="kick" id="kick-${x.n}" data-act="kick" data-n="${x.n}" title="${t('kickBtn')}" aria-label="${h(t('qKick', { x: who(x.n) }))}">✕</button></div>`}</div>`;
 }
 function hostView(live) {
   const drop = `<div class="dropgame"><button id="drop" data-act="discard">${t('discard')}</button><span class="small mute">${t('discardHint')}</span></div>`; // acts on the whole game, so it stays apart from the game's own buttons
   if (S.phase === 'over') return `<div class="verdict ${S.winner}">${icon(S.winner === 'red' ? 'citizen' : 'mafia')}<h1>${t(S.winner + 'Win')}</h1><div class="team">${S.seats.filter(x => E.isBlack(x.role) === (S.winner === 'black')).map(x => `<span>${icon(x.role)}${h(pname(x.p, x.name))}</span>`).join('')}</div><div class="row"><button id="save" class="main" data-act="saveGame">${t('saveGame')}</button><button id="undo" class="ghost" data-act="undo">${t('undo')}</button></div></div>
-    <section><h2>${t('points')}</h2>${scoreTable(S, live.adj, cfg(), true)}</section>${fold('protocol', t('protocol'), protocol(S))}${drop}`;
+    <section><h2>${t('points')}</h2>${scoreTable(S, live.adj, cfg(), true, '', null, live.notes)}</section>${fold('protocol', t('protocol'), protocol(S))}${drop}`;
   const x = news(), st = x ? newsStage(x) : stage(), night = E.isNight(S), dark = night || ['killed', 'both', 'miss'].includes(x?.type);
   // The table fills the screen on a laptop; what is needed less often has its own page.
   const pages = [['table', t('table')], ...(ui.hide ? [] : [['points', t('points')]]), ['menu', t('menu')]], bar = tabs('play', pages, ui.play);
-  if (ui.play === 'points') return `${bar}<h1>${t('points')}</h1>${scoreTable(S, live.adj, cfg(), true)}`;
+  if (ui.play === 'points') return `${bar}<h1>${t('points')}</h1>${scoreTable(S, live.adj, cfg(), true, '', null, live.notes)}`;
   if (ui.play === 'menu') return `${bar}<div class="gamemenu"><h1>${t('menu')}</h1><div class="row"><button id="hide" data-act="hide">${t(ui.hide ? 'show' : 'hide')}</button>${night || ['lastword', 'best'].includes(S.phase) ? '' : `<button id="skip" data-act="do" data-t="skip">${t('skip')}</button>`}</div>
       <h3>${t('endEarly')}</h3><div class="row"><button id="endr" data-act="do" data-t="end" data-w="red">${t('endRed')}</button><button id="endb" data-act="do" data-t="end" data-w="black">${t('endBlack')}</button></div><p class="small mute keys">${t('keys')}</p>${drop}</div>`;
-  return `${bar}<div class="table"><div class="console ${dark ? 'night' : ''} ${x ? 'news' : ''}"><div class="stage"><strong>${t(night || x?.type === 'killed' && S.after === 'over' ? 'night' : 'day', { n: E.opening(S) ? 0 : S.day })}</strong><span>${h(st.p)}</span></div>${goneBox()}<div class="mid"><div class="half">${st.ic ? `<div class="big">${icon(st.ic)}</div>` : ''}<h1>${h(st.t)}</h1>${S.note && !x ? `<p class="note">${noteText(S.note)}</p>` : ''}${st.body}</div>${st.side ? `<div class="half">${st.side}</div>` : ''}</div>
+  return `${bar}<div class="table"><div class="console ${dark ? 'night' : ''} ${x ? 'news' : ''}"><div class="stage"><strong>${t(night || x?.type === 'killed' && S.after === 'over' ? 'night' : 'day', { n: E.opening(S) ? 0 : S.day })}</strong><span>${h(st.p)}</span></div>${goneBox()}<div class="mid"><div class="half">${st.ic ? `<div class="big">${icon(st.ic)}</div>` : ''}<h1>${h(st.t)}</h1>${S.note && !x ? `<p class="note">${noteText(S.note)}</p>` : ''}${st.body}</div>${ui.note ? `<div class="half">${noteBox(ui.note)}</div>` : st.side ? `<div class="half">${st.side}</div>` : ''}</div>
       <div class="last"><button id="next" class="main" data-act="${x ? 'ack' : 'do'}" data-t="next">${h(st.go)}</button><button id="undo" class="ghost" data-act="undo" ${live.actions.length || seen.size ? '' : 'disabled'}>↶ ${t('undo')}</button></div></div>${S.seats.map(seatCard).join('')}</div>
     <section class="under"><h2>${t('protocol')}</h2>${protocol(S, ui.hide)}</section>`;
 }
@@ -492,9 +516,9 @@ function logText(l) {
   if (l.k === 'wins' || l.k === 'endedBy') return t(l.w + 'Win');
   return t(l.k, { ...l, x: l.ns ? l.ns.join(', ') || t('none') : '' });
 }
-function scoreTable(s, adj, c, edit, gid = '', src) {
+function scoreTable(s, adj, c, edit, gid = '', src, notes) {
   const cell = (r, k) => edit ? `<input id="${k}${gid}-${r.n}" type="number" step="0.1" min="0" inputmode="decimal" data-in="adj" data-k="${k}" data-n="${r.n}" data-g="${gid}" value="${r[k] || ''}" placeholder="0" aria-label="${t(k)}, ${r.n}">` : r[k] ? num(r[k]) : '';
-  return `<table class="stack score"><thead><tr>${['colSeat', 'pick', 'colRole', 'colResult', 'bestguess', 'bonus', 'pen', 'total'].map(k => `<th>${t(k)}</th>`).join('')}</tr></thead><tbody>${E.score(s, adj, c, src).map(r => `<tr><td><b>${r.n}</b></td><td>${h(pname(r.p, r.name))}</td><td>${badge(r.role)}</td><td>${s.winner ? `${t(r.win ? 'won' : 'lost')}: ${num(r.base)}` : ''}</td><td>${r.first ? `${num(r.best)} (${r.hits}/3)` : ''}</td><td>${cell(r, 'bonus')}</td><td>${cell(r, 'pen')}</td><td><b id="total${gid}-${r.n}">${num(r.total)}</b></td></tr>`).join('')}</tbody></table>`;
+  return `<table class="stack score"><thead><tr>${['colSeat', 'pick', 'colRole', 'colResult', 'bestguess', 'bonus', 'pen', 'total'].map(k => `<th>${t(k)}</th>`).join('')}</tr></thead><tbody>${E.score(s, adj, c, src).map(r => `<tr><td><b>${r.n}</b></td><td>${h(pname(r.p, r.name))}</td><td>${badge(r.role)}</td><td>${s.winner ? `${t(r.win ? 'won' : 'lost')}: ${num(r.base)}` : ''}</td><td>${r.first ? `${num(r.best)} (${r.hits}/3)` : ''}</td><td>${cell(r, 'bonus')}</td><td>${cell(r, 'pen')}</td><td><b id="total${gid}-${r.n}">${num(r.total)}</b></td></tr>${notes?.[r.n] ? `<tr class="notes"><td></td><td colspan="7">${noteLines(notes[r.n], s, r.n, edit && !gid)}</td></tr>` : ''}`).join('')}</tbody></table>`;
 }
 
 /* ---------- Rating ---------- */
@@ -755,7 +779,7 @@ function seasonDetail(s) {
 }
 function gameDetail(g) {
   const s = E.replay(g.seats, g.actions, g.v);
-  return `<div class="detail">${scoreTable(s, g.adj, g.cfg, ui.edit === g.id, g.id, g.src)}${g.src ? `<p class="mute">${t('fromSite', { n: g.src.no })}${g.src.first ? ` ${t('firstKilled', { n: g.src.first })}` : ''}</p>` : `<h2>${t('protocol')}</h2>${protocol(s)}
+  return `<div class="detail">${scoreTable(s, g.adj, g.cfg, ui.edit === g.id, g.id, g.src, canEdit && g.notes)}${g.src ? `<p class="mute">${t('fromSite', { n: g.src.no })}${g.src.first ? ` ${t('firstKilled', { n: g.src.first })}` : ''}</p>` : `<h2>${t('protocol')}</h2>${protocol(s)}
     ${fold('steps', t('steps'), `<ol class="small">${s.log.map(l => `<li>${t(l.night ? 'night' : 'day', { n: l.day })}: ${h(logText(l))}</li>`).join('')}</ol>`)}`}
     ${!canEdit ? '' : ui.edit !== g.id ? `<div><button id="edit-${g.id}" data-act="editGame" data-id="${g.id}">${t('editGame')}</button></div>` : `<div class="panel"><h2>${t('editGame')}</h2><p>${t('editGameHint')}</p><label>${t('host')}${hostPick('gh-' + g.id, 'ghost', g.host, `data-g="${g.id}"`)}</label>${seasons().length ? `<label>${t('seasonWord')}<select id="gs-${g.id}" data-in="gseason" data-g="${g.id}"><option value="">${t('noSeason')}</option>${seasons().map(s => `<option value="${s.id}" ${s.id === g.season ? 'selected' : ''}>${h(s.name)}</option>`).join('')}</select></label>` : ''}<div class="row between"><button id="edit-${g.id}" class="go" data-act="editGame" data-id="${g.id}">${t('done')}</button><button id="del-${g.id}" class="danger" data-act="delGame" data-id="${g.id}">${t('delGame')}</button></div></div>`}</div>`;
 }
@@ -844,9 +868,11 @@ function readBackup(raw) {
     const adj = {};
     const src = g.src && Number.isInteger(g.src.no) ? { site: 'imafia', no: g.src.no, first: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].includes(g.src.first) ? g.src.first : 0 } : null;
     for (let n = 1; n <= 10; n++) if (g.adj?.[n]) adj[n] = Object.fromEntries(['bonus', 'pen', ...(src ? ['best'] : [])].filter(k => g.adj[n][k] !== undefined).map(k => [k, n0(g.adj[n][k])]));
+    const notes = {}, seats10 = a => Array.isArray(a) ? [...new Set(a)].filter(v => Number.isInteger(v) && v > 0 && v < 11) : [];
+    for (let n = 1; n <= 10; n++) for (const [d, x] of Object.entries(g.notes?.[n] || {})) if (/^\d{1,2}$/.test(d) && x && typeof x === 'object') (notes[n] ||= {})[d] = { r: seats10(x.r), b: seats10(x.b), t: text(x.t, 2000) };
     const seat = v => { if (!Number.isInteger(v) || v < 0 || v > 10) throw Error('seat'); return v; };
     const actions = g.actions.map(a => { if (!/^[a-z]{1,10}$/.test(a.t)) throw Error('step'); const b = { t: a.t }; if (a.n !== undefined) b.n = seat(a.n); if (a.by !== undefined) b.by = seat(a.by); if (a.w === 'red' || a.w === 'black') b.w = a.w; if (Number.isInteger(a.s) && a.s > 0 && a.s <= 3600) b.s = a.s; return b; });
-    return { date: g.date, host: text(g.host, 40), seats: g.seats.map(s => ({ p: s.p, name: text(s.name, 40), role: s.role })), actions, adj, ...(g.v === 2 || g.v === 3 ? { v: g.v } : {}), ...(Number.isInteger(g.mins) && g.mins > 0 && g.mins < 600 ? { mins: g.mins } : {}), ...(src ? { src } : {}) };
+    return { date: g.date, host: text(g.host, 40), seats: g.seats.map(s => ({ p: s.p, name: text(s.name, 40), role: s.role })), actions, adj, ...(Object.keys(notes).length ? { notes } : {}), ...(g.v === 2 || g.v === 3 ? { v: g.v } : {}), ...(Number.isInteger(g.mins) && g.mins > 0 && g.mins < 600 ? { mins: g.mins } : {}), ...(src ? { src } : {}) };
   };
   each(raw.players, (id, p) => {
     const name = text(p.name, 40).trim(), b = p.ban; if (!name) return false;
@@ -946,7 +972,7 @@ let lastNext = 0;
 const tooSoon = () => { const n = Date.now(), y = n - lastNext < 350; if (!y) lastNext = n; return y; }; // a double click must not skip a step
 const ACT = {
   do(b) {
-    const a = { t: b.dataset.t }, live = D.live.current;
+    const a = { t: b.dataset.t }; let live = D.live.current;
     if (b.dataset.n) a.n = +b.dataset.n;
     if (b.dataset.by) a.by = +b.dataset.by;
     if (b.dataset.w) a.w = b.dataset.w;
@@ -961,9 +987,12 @@ const ACT = {
     }
     if (a.t === 'next' && ['speech', 'lastword', 'debate'].includes(S.phase)) { const s = Math.round(spoken() / 1000); if (s > 0) a.s = s; } // for the players' statistics
     const s = E.replay(live.seats, live.actions, rulesOf(live));
-    if (E.apply(s, a)) { const was = scene(); writeLive({ actions: [...live.actions, a], ...(s.phase === 'over' ? { done: Date.now() } : {}) }); moved = true; ui.play = 'table'; render(); theatre(was, a); if (a.t === 'next') toTop(); }
+    if (E.apply(s, a)) { if (a.t === 'next') keepNote(); const was = scene(); live = D.live.current; writeLive({ actions: [...live.actions, a], ...(s.phase === 'over' ? { done: Date.now() } : {}) }); moved = true; ui.play = 'table'; render(); theatre(was, a); if (a.t === 'next') toTop(); }
   },
-  ack() { if (tooSoon()) return; const x = news(), was = scene(); if (x) seen.set(x.key, D.live.current.actions.length); moved = true; render(); theatre(was, {}); toTop(); },
+  ack() { if (tooSoon()) return; const x = news(), was = scene(); if (x) seen.set(x.key, D.live.current.actions.length); moved = true; keepNote(); render(); theatre(was, {}); toTop(); },
+  note(b) { const n = +b.dataset.n, same = ui.note === n; keepNote(); if (!same) ui.note = n; render(); if (ui.note) { toTop(); $('note-text').focus({ preventScroll: true }); } },
+  noteAdd() { keepNote(); render(); },
+  noteNo() { ui.note = 0; ui.noteText = ''; render(); },
   undo() {
     FX.clear();
     const l = D.live.current, x = newsNow();
@@ -1000,8 +1029,8 @@ const ACT = {
   fsort(b) { const k = b.dataset.k; if (ui.fsort === k) ui.fdir *= -1; else { ui.fsort = k; ui.fdir = k === 'name' ? 1 : -1; } render(); },
   discard() { save('live/current', null); seen.clear(); render(); },
   saveGame() {
-    const { id, date, host, seats, actions, adj, began, done } = D.live.current, mins = Math.round((done - began) / 6e4), c = cfg(), rules = Object.fromEntries(['win', 'lose', 'best1', 'best2', 'best3', 'kick'].map(k => [k, c[k]]));
-    save('games/' + id, { date, host, seats, actions, adj, v: S.v, cfg: rules, winner: S.winner, rows: E.score(S, adj, rules), ...(mins > 0 && mins < 600 ? { mins } : {}), ...(openSeason() ? { season: openSeason().id } : {}), savedAt: Date.now() });
+    const { id, date, host, seats, actions, adj, notes, began, done } = D.live.current, mins = Math.round((done - began) / 6e4), c = cfg(), rules = Object.fromEntries(['win', 'lose', 'best1', 'best2', 'best3', 'kick'].map(k => [k, c[k]]));
+    save('games/' + id, { date, host, seats, actions, adj, v: S.v, ...(notes && Object.keys(notes).length ? { notes } : {}), cfg: rules, winner: S.winner, rows: E.score(S, adj, rules), ...(mins > 0 && mins < 600 ? { mins } : {}), ...(openSeason() ? { season: openSeason().id } : {}), savedAt: Date.now() });
     save('live/current', null); seen.clear();
     ui.hist = 'evenings'; ui.eve = date; ui.game = null; toast(t('saved')); go('history'); // the evening's games and awards so far
   },
@@ -1116,7 +1145,9 @@ document.addEventListener('toggle', e => { const k = e.target.dataset?.keep; if 
 document.addEventListener('submit', e => { if (e.target.closest('dialog')) return; e.preventDefault(); FORM[e.target.dataset.form]?.(); });
 document.addEventListener('input', e => {
   const x = e.target, k = x.dataset.in;
-  if (k === 'seat') { draft.seats[+x.dataset.i].name = x.value; keepDraft(); setupBits(); openMenu(x, x.value); }
+  if (k === 'note') ui.noteText = x.value;
+  else if (k === 'noted') { setNote(+x.dataset.n, x.dataset.d, x.value); dirty = true; }
+  else if (k === 'seat') { draft.seats[+x.dataset.i].name = x.value; keepDraft(); setupBits(); openMenu(x, x.value); }
   else if (k === 'date') { draft.date = x.value; keepDraft(); }
   else if (k === 'period') { ui.period = x.value; render(); }
   else if (k === 'find') { ui.find = x.value; const q = x.value.trim().toLowerCase(); for (const r of document.querySelectorAll('tr[data-name]')) r.style.display = r.dataset.name.includes(q) ? '' : 'none'; }
@@ -1147,11 +1178,15 @@ document.addEventListener('change', e => {
   dirty = true;
 });
 document.addEventListener('keydown', e => {
-  if (ui.tab !== 'game' || ui.play !== 'table' || !S || S.phase === 'over' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input,select,button,summary,a')) return;
+  if (ui.tab !== 'game' || ui.play !== 'table' || !S || S.phase === 'over' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input,select,textarea,button,summary,a')) return;
   if (e.code === 'Space') { e.preventDefault(); if (timer.dur) runTimer(!timer.end); }
   else if (e.key === 'Enter') $('next')?.click();
   else if (e.code === 'KeyU') ACT.undo();
+  else if (e.code === 'KeyN' && E.speaker(S)) { e.preventDefault(); ACT.note({ dataset: { n: E.speaker(S) } }); }
 });
+// In a note Enter puts it away, Shift+Enter starts a new line, Escape drops it.
+document.addEventListener('keydown', e => { if (e.target.id !== 'note-text' || e.isComposing) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ACT.noteAdd(); } else if (e.key === 'Escape') ACT.noteNo(); });
+addEventListener('pagehide', () => keepNote());
 // Tapping the current tab goes back to its first page, e.g. from a player to the list.
 // One tooltip for every chart: follows the pointer, and a tap on a phone.
 const tip = Object.assign(document.createElement('div'), { id: 'tip', hidden: true }); document.body.append(tip);
